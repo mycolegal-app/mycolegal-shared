@@ -149,6 +149,16 @@ export const CATALOGO_BOE: CatalogoArancel = {
     { id: 'SIN_DERECHOS', actos: ['1650'], conceptos: [{ apartado: 'sin-derechos', concepto: 'Sin derechos' }], fundamento: 'prueba' },
     { id: 'SL_TELEMATICA', actos: ['0901'], conceptos: [{ apartado: '2', concepto: 'Constitución de SL', base: 'capital' }], especial: 'SL_TELEMATICA', fundamento: 'prueba' },
     { id: 'MORATORIA', actos: ['1231'], conceptos: [{ apartado: '2', concepto: 'Moratoria', base: 'capital' }], especial: 'MORATORIA_PRUEBA', fundamento: 'prueba' },
+    { id: 'DANA', actos: ['1232'], conceptos: [{ apartado: '1.1.f', concepto: 'Moratoria DANA' }], especial: 'DANA_PRUEBA', fundamento: 'prueba' },
+    {
+      id: 'NOVACION_AMPLIACION',
+      actos: ['1205'],
+      conceptos: [
+        { apartado: '1.1.f', concepto: 'Novación' },
+        { apartado: '2', concepto: 'Ampliación de capital', base: 'ampliacion', opcional: true },
+      ],
+      fundamento: 'prueba',
+    },
     { id: 'CANCELACION_L8_2012', actos: ['1216'], conceptos: [{ apartado: '1.1.f', concepto: 'Cancelación' }], folios: { copiasAbsorbidas: 1 }, fundamento: 'prueba' },
     { id: 'POLIZA_RECTIFICACION', actos: ['1717'], regimen: 'POLIZAS', conceptos: [{ apartado: 'P.MINIMO', concepto: 'Rectificación de póliza' }], fundamento: 'prueba' },
     {
@@ -162,6 +172,7 @@ export const CATALOGO_BOE: CatalogoArancel = {
   ],
   especiales: [
     { id: 'SL_TELEMATICA', nombre: 'SL por vía telemática, por todos los conceptos', importeFijo: 150, absorbe: ['*'], fundamento: 'Número 1.1.g' },
+    { id: 'DANA_PRUEBA', nombre: 'Moratoria DANA (prueba)', sobre: '1.1.f', reduccionPct: 75, minimoTotal: 10, maximoTotal: 30, absorbe: [], fundamento: 'prueba' },
     { id: 'MORATORIA_PRUEBA', nombre: 'Moratoria (prueba)', sobre: '2', reduccionPct: 75, minimo: 10, maximo: 30, absorbe: ['4', '7'], fundamento: 'prueba' },
   ],
   costes: [

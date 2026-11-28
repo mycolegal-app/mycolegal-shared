@@ -120,6 +120,8 @@ export interface ConceptoFila {
   maximo?: number | null;
   /** Nombre del hecho que da las veces (p. ej. «otorgantes» en el testamento). */
   veces?: string | number | null;
+  /** Si falta el hecho de su base o de sus veces, el concepto no se da en este caso: se omite sin aviso (Nº 127). */
+  opcional?: boolean | null;
 }
 
 /** Folios: franquicias de matriz y copia propias del acto. */
@@ -164,6 +166,9 @@ export interface Especial {
   reduccionPct?: number | null;
   minimo?: number | null;
   maximo?: number | null;
+  /** Mínimo y máximo de la SUMA de las líneas del grupo, «por todos los conceptos» (moratorias DANA y COVID). */
+  minimoTotal?: number | null;
+  maximoTotal?: number | null;
   /** Suplementos si se da un hecho (VPO: +9,015182 € con garaje). */
   suplementos?: { hecho: string; importe: number; concepto: string }[] | null;
   /** Prefijos de apartado que no se cobran aparte («por todos los conceptos» = `['*']`). */
@@ -425,6 +430,7 @@ export function validarCatalogo(cat: CatalogoArancel): string[] {
     if (!e.sobre && e.importeFijo == null) errores.push(`especial ${e.id}: ni «sobre» ni importe fijo`);
     if (e.reduccionPct != null && !pctValido(e.reduccionPct)) errores.push(`especial ${e.id}: reducción no válida`);
     if (e.minimo != null && e.maximo != null && e.minimo > e.maximo) errores.push(`especial ${e.id}: mínimo mayor que el máximo`);
+    if (e.minimoTotal != null && e.maximoTotal != null && e.minimoTotal > e.maximoTotal) errores.push(`especial ${e.id}: mínimo total mayor que el máximo total`);
   }
   const codCostes = new Set<string>();
   for (const c of cat.costes) {

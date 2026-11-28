@@ -249,7 +249,7 @@ function aplicarEspeciales(cat: CatalogoArancel, encargo: EncargoMinuta, interna
     const absorbe = e.absorbe ?? [];
     for (const i of salida) {
       if (!delGrupo(i) || i.c.especial === e.id) continue;
-      const esSobre = e.sobre && i.c.apartado === e.sobre;
+      const esSobre = !!e.sobre && (i.c.apartado === e.sobre || i.c.apartado.startsWith(`${e.sobre}.`));
       if (esSobre) {
         let imp = i.bruto;
         if (e.reduccionPct) {
@@ -300,6 +300,25 @@ function aplicarEspeciales(cat: CatalogoArancel, encargo: EncargoMinuta, interna
         fundamento: e.fundamento,
         calculado: true,
       });
+    }
+    if (e.minimoTotal != null || e.maximoTotal != null) {
+      // «Por todos los conceptos»: el tope es de la suma del grupo. Se ajusta con una línea, sin tocar las demás.
+      const total = suma(salida.filter(delGrupo).map((i) => i.bruto));
+      let ajuste = 0n;
+      if (e.maximoTotal != null && total > micro(e.maximoTotal)) ajuste = micro(e.maximoTotal) - total;
+      if (e.minimoTotal != null && total < micro(e.minimoTotal)) ajuste = micro(e.minimoTotal) - total;
+      if (ajuste !== 0n) {
+        salida.push({
+          c: { apartado: `${e.id}.ajuste`, concepto: `${e.nombre}: ${ajuste < 0n ? 'máximo' : 'mínimo'} por todos los conceptos`, grupo: ea.grupo, especial: e.id },
+          version: cifrasVigentes(cat, 'NOTARIOS', encargo.fecha),
+          bruto: ajuste,
+          minimoTrasDescuento: null,
+          admiteDescuento: true,
+          desglose: [`la suma de ${eur(total, 6)} se lleva al ${ajuste < 0n ? 'máximo' : 'mínimo'} de ${eur(total + ajuste, 6)}: ${ajuste < 0n ? '' : '+'}${eur(ajuste, 6)}`],
+          fundamento: e.fundamento,
+          calculado: true,
+        });
+      }
     }
     if (e.provisional) avisos.push(`Arancel especial «${e.nombre}»: provisional (${e.pregunta ?? 'pendiente de confirmar'}).`);
   }

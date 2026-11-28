@@ -199,3 +199,36 @@ export function catalogoDesdeJson(json: unknown, version: string | null = null):
     conmutadores: (j.conmutadores as Conmutador[] | undefined) ?? [],
   };
 }
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// Política de la notaría (`org_politica_minutacion`).
+
+export interface FilaPoliticaBD {
+  orgId: string;
+  conmutadores: unknown;
+  descuentoPct: number | null;
+  descuentoAmbito: string;
+  precios: unknown;
+}
+
+export interface PuertoPolitica {
+  orgPoliticaMinutacion: { findUnique(args: { where: { orgId: string } }): Promise<FilaPoliticaBD | null> };
+}
+
+const AMBITOS = ['TODOS', 'SOLO_N2', 'NINGUNO'] as const;
+
+/** La política de minutación de la notaría. Sin fila (o sin tabla aún), la vacía: rige el catálogo. */
+export async function cargarPolitica(db: PuertoPolitica, orgId: string): Promise<import('./actos').Politica> {
+  let f: FilaPoliticaBD | null = null;
+  try {
+    f = await db.orgPoliticaMinutacion.findUnique({ where: { orgId } });
+  } catch (e) {
+    if ((e as { code?: string })?.code !== 'P2021') throw e;
+  }
+  if (!f) return {};
+  const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+  const conmutadores = Object.fromEntries(Object.entries(obj(f.conmutadores)).filter(([, v]) => typeof v === 'string')) as Record<string, string>;
+  const precios = Object.fromEntries(Object.entries(obj(f.precios)).filter(([, v]) => typeof v === 'number' && Number.isFinite(v))) as Record<string, number>;
+  const ambito = (AMBITOS as readonly string[]).includes(f.descuentoAmbito) ? (f.descuentoAmbito as (typeof AMBITOS)[number]) : 'TODOS';
+  return { conmutadores, precios, descuentoPct: f.descuentoPct ?? null, descuentoAmbito: ambito };
+}

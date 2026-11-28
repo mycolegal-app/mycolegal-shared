@@ -96,7 +96,12 @@ function aplicarEfecto(c: ConceptoMinuta, e: Efecto, marca: Marca): ConceptoMinu
   return r;
 }
 
-function conceptoDeFila(cf: ConceptoFila, f: FilaActo, h: Hechos, grupo: string | undefined, avisos: string[]): ConceptoMinuta {
+function conceptoDeFila(cf: ConceptoFila, f: FilaActo, h: Hechos, grupo: string | undefined, avisos: string[]): ConceptoMinuta | null {
+  if (cf.opcional) {
+    const faltaBase = !!cf.base && h.bases?.[cf.base] == null;
+    const faltaVeces = typeof cf.veces === 'string' && h.cantidades?.[cf.veces] == null;
+    if (faltaBase || faltaVeces) return null;
+  }
   let base: number | null = null;
   if (cf.base) {
     const v = h.bases?.[cf.base];
@@ -169,6 +174,7 @@ export function conceptosDelActo(
   let conceptos: ConceptoMinuta[] = [];
   for (const cf of principales) {
     let c = conceptoDeFila(cf, fila, h, grupo, avisos);
+    if (!c) continue;
     for (const { e, marca } of efectosConceptos) c = aplicarEfecto(c, e, marca);
     conceptos.push(c);
   }
@@ -176,7 +182,10 @@ export function conceptosDelActo(
     if (!h.poliza) avisos.push(`${fila.id}: es una póliza y faltan sus hechos (importe, plazo, partes).`);
     else conceptos = conceptosDePoliza(cat, conceptos, h.poliza, args.fecha, conceptos[0]?.escala ?? null, avisos);
   }
-  for (const cf of fila.adicionales ?? []) conceptos.push(conceptoDeFila(cf, fila, h, grupo, avisos));
+  for (const cf of fila.adicionales ?? []) {
+    const c = conceptoDeFila(cf, fila, h, grupo, avisos);
+    if (c) conceptos.push(c);
+  }
 
   const version = cifrasVigentes(cat, fila.regimen ?? 'NOTARIOS', args.fecha);
   const hay = (ap: string) => !!version?.apartados[ap];

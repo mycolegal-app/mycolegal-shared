@@ -1,5 +1,12 @@
 # mycolegal-sharedlib — Changelog
 
+## (sin publicar) — motor-aranceles: política de la notaría, opcionales y topes de grupo (2026-11-28)
+
+- `cargarPolitica(db, orgId)`: la política de `org_politica_minutacion` (platform 4a1fd0c); sin fila o sin tabla, vacía.
+- `ConceptoFila.opcional` (Nº 127): sin el hecho de su base o veces, el concepto se omite sin aviso.
+- `Especial.minimoTotal` / `maximoTotal`: el tope «por todos los conceptos» de la suma del grupo, con una línea de ajuste
+  (moratorias DANA y COVID). `sobre` casa también por prefijo («P» → P.LARGO).
+
 ## (sin publicar) — motor-aranceles: respuestas de Javier Nº 121, 125, 126 y 131 (2026-11-28)
 
 - `Efecto.sinRebaja` (Nº 121): un conmutador puede quitar la rebaja del 5 %; el `aviso` de la opción elegida sale en

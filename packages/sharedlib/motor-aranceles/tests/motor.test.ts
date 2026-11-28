@@ -318,3 +318,37 @@ describe('carga', () => {
     expect(Object.keys(cat!.cifras[0].apartados)).toContain('4.1');
   });
 });
+
+describe('opcionales y topes por todos los conceptos', () => {
+  it('un concepto opcional sin su hecho no se da, y la minuta sigue completa', () => {
+    const sin = del('1205');
+    const m = calcularMinuta(CAT, { fecha: F, conceptos: sin.conceptos });
+    expect(m.lineas).toHaveLength(1);
+    expect(m.completa).toBe(true);
+    expect(sin.avisos).toEqual([]);
+    const con = del('1205', { bases: { ampliacion: 50000 } });
+    expect(con.conceptos).toHaveLength(2);
+  });
+  it('máximo y mínimo de la suma del grupo', () => {
+    // 1.1.f al 25 % = 7,512651 + 9 caras de matriz (27,045549) = 34,5582 → máximo 30
+    const grande = del('1232', { foliosMatriz: 9, carasEnBlanco: 1 });
+    expect(calcularMinuta(CAT, { fecha: F, conceptos: grande.conceptos, especiales: grande.especiales }).bloques.arancel).toBe(30);
+    // sólo la línea reducida: 7,512651 → mínimo 10
+    const chica = del('1232');
+    expect(calcularMinuta(CAT, { fecha: F, conceptos: chica.conceptos, especiales: chica.especiales }).bloques.arancel).toBe(10);
+  });
+});
+
+describe('política de la notaría', () => {
+  it('lee la fila y descarta lo mal formado; sin fila o sin tabla, vacía', async () => {
+    const { cargarPolitica } = await import('../index');
+    const p = await cargarPolitica(
+      { orgPoliticaMinutacion: { findUnique: async () => ({ orgId: 'o', conmutadores: { REBAJA_N2: 'NO', X: 3 }, descuentoPct: 5, descuentoAmbito: 'raro', precios: { GESTION: 40, Y: 'a' } }) } },
+      'o',
+    );
+    expect(p).toEqual({ conmutadores: { REBAJA_N2: 'NO' }, precios: { GESTION: 40 }, descuentoPct: 5, descuentoAmbito: 'TODOS' });
+    expect(await cargarPolitica({ orgPoliticaMinutacion: { findUnique: async () => null } }, 'o')).toEqual({});
+    const sinTabla = { orgPoliticaMinutacion: { findUnique: async () => Promise.reject(Object.assign(new Error(), { code: 'P2021' })) } };
+    expect(await cargarPolitica(sinTabla, 'o')).toEqual({});
+  });
+});
