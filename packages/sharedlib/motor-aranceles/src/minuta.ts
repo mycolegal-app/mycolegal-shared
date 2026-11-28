@@ -327,7 +327,8 @@ function aplicarEspeciales(cat: CatalogoArancel, encargo: EncargoMinuta, interna
 
 function lineaCoste(cat: CatalogoArancel, fecha: string, c: CosteMinuta, avisos: string[]): (LineaCoste & { micro: Micro }) | null {
   const def: Coste | undefined = c.codigo ? vigenteCoste(cat, c.codigo, fecha) : undefined;
-  if (c.codigo && !def) avisos.push(`Coste «${c.codigo}»: no está en el catálogo; se toma tal como viene.`);
+  // Un coste propio del despacho (código que no está en el catálogo) con su precio es normal: no se avisa. Si no trae
+  // importe, lo dice el aviso de «sin importe» de abajo.
   if (def?.clase === 'NO_REPERCUTIBLE') {
     avisos.push(`«${def.nombre}» no se puede repercutir al cliente (${def.fundamento}); no se ha incluido.`);
     return null;
