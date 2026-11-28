@@ -8,6 +8,9 @@ import timeGridPlugin from "@fullcalendar/timegrid";
 import listPlugin from "@fullcalendar/list";
 import interactionPlugin from "@fullcalendar/interaction";
 import esLocale from "@fullcalendar/core/locales/es";
+import caLocale from "@fullcalendar/core/locales/ca";
+import euLocale from "@fullcalendar/core/locales/eu";
+import glLocale from "@fullcalendar/core/locales/gl";
 import type { EventContentArg } from "@fullcalendar/core";
 import { pedirConCacheDeSesion } from "../../lib/cache-sesion";
 import {
@@ -278,7 +281,9 @@ export function urlContactosNotaria(origen: string): string {
 
 export function AgendaView({ apiBase = "/api", capacidades }: AgendaViewProps) {
   const conExpedientes = capacidades?.expedientes ?? true;
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  // 28-nov-2026: días, meses y botones del calendario en el idioma del usuario (antes, siempre castellano).
+  const calLocale = language === "CAT" || language === "VAL" ? caLocale : language === "EUS" ? euLocale : language === "GAL" ? glLocale : esLocale;
   const router = useRouter();
   const calendarRef = useRef<FullCalendar | null>(null);
   // El `<input type="date">` ya no se ve: lo dispara el icono de la
@@ -1764,7 +1769,7 @@ export function AgendaView({ apiBase = "/api", capacidades }: AgendaViewProps) {
           ref={calendarRef}
           plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin]}
           initialView="timeGridWeek"
-          locale={esLocale}
+          locale={calLocale}
           nowIndicator
           firstDay={1}
           height="100%"

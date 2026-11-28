@@ -1248,8 +1248,8 @@
       "demarcacionProvincia": "Probintziako erregistroak"
     },
     "facturar": {
-      "titulo": "Wordplex-en fakturatu",
-      "descripcion": "Wordplex-etik faktura-zenbakia lortzen saiatuko da; integraziorik ez badago, sartu eskuz.",
+      "titulo": "FacturaE-n fakturatu",
+      "descripcion": "Fakturazio-programatik faktura-zenbakia lortzen saiatuko da; integraziorik ez badago, sartu eskuz.",
       "consultando": "Integrazioa kontsultatzen…",
       "autoListo": "Integrazioa prest: zure ekipoan exekutatuko da fakturatzean.",
       "servidorListo": "Integrazioa prest: MycoLegalek konexio seguru bidez exekutatuko du fakturatzean. Ez da ezer instalatu behar.",

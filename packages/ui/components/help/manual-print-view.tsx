@@ -662,7 +662,10 @@ export function ManualPrintView<S extends string>({
     openAllDetails(root);
     setPdfState("working");
     try {
-      const fileName = pdfFileName(appName, audience ?? title ?? t("ui.manualPrint.defaultTitle"));
+      // 28-nov-2026: si el nombre ya dice «Manual» («Manual de Usuario — Pólizas») no se le añade el
+      // título genérico; salía «Manual de Usuario — Pólizas - Manual de usuario.pdf».
+      const sufijo = audience ?? title ?? (/\bmanual\b/i.test(appName ?? "") ? undefined : t("ui.manualPrint.defaultTitle"));
+      const fileName = pdfFileName(appName, sufijo);
       const html = await buildManualPrintHtml(root, fileName.replace(/\.pdf$/, ""));
       const res = await fetch(pdfEndpoint, {
         method: "POST",

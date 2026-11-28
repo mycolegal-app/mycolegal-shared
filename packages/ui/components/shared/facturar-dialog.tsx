@@ -50,7 +50,7 @@ const RAZONES_SIN_CONFIG = new Set([
 ]);
 
 /**
- * Diálogo "Facturar en Wordplex" compartido (Pólizas/Actas/Moratorias). Pregunta
+ * Diálogo "Facturar" (en pantalla: FacturaE, nunca Wordplex) compartido (Pólizas/Actas/Moratorias). Pregunta
  * al hub (facturae) vía `recetaUrl` si hay receta configurada para la org: si la
  * hay (AUTO) ejecuta la integración en la LAN del notario y rellena
  * serie/nº/total/fecha; si no (MANUAL) el oficial los teclea. En ambos casos el

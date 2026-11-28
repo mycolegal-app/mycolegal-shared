@@ -1249,8 +1249,8 @@
       "demarcacionProvincia": "Registres de la província"
     },
     "facturar": {
-      "titulo": "Facturar a Wordplex",
-      "descripcion": "S'intentarà obtenir el número de factura de Wordplex; si no hi ha integració, introdueix-lo manualment.",
+      "titulo": "Facturar a FacturaE",
+      "descripcion": "S'intentarà obtenir el número de factura del programa de facturació; si no hi ha integració, introdueix-lo manualment.",
       "consultando": "Consultant integració…",
       "autoListo": "Integració a punt: s'executarà al teu equip en facturar.",
       "servidorListo": "Integració a punt: MycoLegal l'executarà per connexió segura en facturar. No cal instal·lar res.",
