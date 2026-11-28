@@ -1550,6 +1550,18 @@
       "sentMany": "{n} gonbidapen bidali dira",
       "failedOne": "Hau ez da bidali:",
       "failedMany": "Hauek ez dira bidali ({n}):"
+    },
+    "feedback": {
+      "pregunta": "Zer iruditu zaizu?",
+      "gracias": "Eskerrik asko! Zure balorazioak hobetzen laguntzen digu.",
+      "estrella": "{n} izar",
+      "comentarioLabel": "Zer zegoen gaizki edo nolakoa izan beharko luke? (aukerakoa)",
+      "comentarioPlaceholder": "Kontaiguzu zer dagoen gaizki edo nolakoa izan beharko lukeen.",
+      "enviar": "Bidali balorazioa",
+      "menuValorar": "Baloratu aplikazioa",
+      "dialogoTitulo": "Zer iruditzen zaizu {app}?",
+      "dialogoTexto": "Zure iritzia zuzenean iristen zaio MycoLegal taldeari. Zerbaitek huts egiten badu, erabili «Jakinarazi gorabehera bat edo proposatu hobekuntza bat» ere.",
+      "preguntaApp": "Zure balorazioa"
     }
   },
   "unidad": {

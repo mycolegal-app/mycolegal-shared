@@ -56,6 +56,10 @@ export type {
   DocumentFieldSpec,
 } from './components/shared/document-producer';
 export { IncidentReporter } from './components/shared/incident-reporter';
+export { FeedbackStars } from './components/shared/feedback-stars';
+export type { FeedbackStarsProps } from './components/shared/feedback-stars';
+export { FEEDBACK_TIPOS, FEEDBACK_TIPO_ETIQUETA } from './lib/feedback-tipos';
+export type { FeedbackTipo } from './lib/feedback-tipos';
 export { enviarReporteDirecto, EVENTO_REPORTE_DIRECTO, SinReporterError } from './lib/incident-quick-report';
 export type { ReporteDirecto, TipoReporteDirecto } from './lib/incident-quick-report';
 export { BillingPanel } from './components/shared/billing-panel';

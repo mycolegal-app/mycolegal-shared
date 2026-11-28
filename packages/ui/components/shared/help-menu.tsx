@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { PlayCircle, BookOpen, Sparkles, Bug, ShieldCheck, X, Check, BrainCircuit, Clapperboard } from "lucide-react";
+import { PlayCircle, BookOpen, Sparkles, Bug, ShieldCheck, X, Check, BrainCircuit, Clapperboard, Star } from "lucide-react";
+import { FeedbackStars } from "./feedback-stars";
+import { FEEDBACK_TIPOS } from "../../lib/feedback-tipos";
 import { AiUsagePanel } from "./ai-usage-panel";
 import { TutorialesPanel, type TutorialItem } from "./tutoriales-panel";
 import { NavLink as Link } from "./nav-link";
@@ -36,16 +38,22 @@ interface HelpMenuProps {
   appSlug?: string;
   /** Enlace a la Declaración de uso responsable de la IA (landing). */
   aiHref?: string;
+  /** «Valorar la aplicación» (piloto de notarios, 28-nov-2026): 1–5★ + comentario, tipo `app`.
+   *  Requiere el proxy `POST /api/feedback` de la app (`feedbackPost` de sharedlib). */
+  showRate?: boolean;
+  /** Nombre de la app para el título del diálogo de valoración («¿Qué te parece Notaría?»). */
+  appName?: string;
 }
 
 const ITEM =
   "flex w-full items-center gap-2.5 px-3 py-2 text-left text-[13px] text-gray-700 hover:bg-gray-50";
 
-export function HelpMenu({ manualHref = "/manual", showIntro = true, showAsk = false, showReport = false, showPrivacy = false, privacyHref = "/legal/privacidad", showAi, appSlug, aiHref = "https://mycolegal.app/legal/ia-responsable" }: HelpMenuProps) {
+export function HelpMenu({ manualHref = "/manual", showIntro = true, showAsk = false, showReport = false, showPrivacy = false, privacyHref = "/legal/privacidad", showAi, appSlug, aiHref = "https://mycolegal.app/legal/ia-responsable", showRate = false, appName }: HelpMenuProps) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
+  const [rateOpen, setRateOpen] = useState(false);
   const aiEnabled = showAi ?? showAsk;
 
   // #904 — Vídeos y tutoriales. No hay interruptor por app A PROPÓSITO: la
@@ -158,6 +166,12 @@ export function HelpMenu({ manualHref = "/manual", showIntro = true, showAsk = f
               {t("ui.header.helpMenuReport")}
             </button>
           )}
+          {showRate && (
+            <button type="button" role="menuitem" onClick={() => { setRateOpen(true); setOpen(false); }} className={ITEM}>
+              <Star className="h-4 w-4 shrink-0 text-amber-500" />
+              {t("ui.feedback.menuValorar")}
+            </button>
+          )}
           {showPrivacy && (
             <button type="button" role="menuitem" onClick={() => { setPrivacyOpen(true); setOpen(false); }} className={ITEM}>
               <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" />
@@ -183,6 +197,43 @@ export function HelpMenu({ manualHref = "/manual", showIntro = true, showAsk = f
         items={tutoriales ?? []}
       />
 
+      {rateOpen && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-[2px]"
+          onClick={() => setRateOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-md overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3 px-5 pb-1 pt-4">
+              <span className="grid h-9 w-9 place-items-center rounded-xl bg-amber-50 text-amber-500">
+                <Star className="h-5 w-5" />
+              </span>
+              <h2 className="flex-1 text-[15px] font-bold tracking-tight text-gray-900">
+                {appName ? t("ui.feedback.dialogoTitulo", { app: appName }) : t("ui.feedback.menuValorar")}
+              </h2>
+              <button type="button" onClick={() => setRateOpen(false)} className="rounded-md p-1 text-gray-400 hover:text-gray-600" aria-label="Cerrar">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="px-5 pb-5 pt-2">
+              <p className="mb-3 text-[13px] text-gray-600">{t("ui.feedback.dialogoTexto")}</p>
+              <FeedbackStars
+                tipo={FEEDBACK_TIPOS.APP}
+                entidadId={appSlug ?? null}
+                contexto={{ ruta: typeof window !== "undefined" ? window.location.pathname : null }}
+                pregunta={t("ui.feedback.preguntaApp")}
+                filasComentario={4}
+                sinSeparador
+                onGuardado={() => setTimeout(() => setRateOpen(false), 1500)}
+              />
+            </div>
+          </div>
+        </div>
+      )}
       {privacyOpen && (
         <div
           className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-[2px]"

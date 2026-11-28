@@ -1550,6 +1550,18 @@
       "sentMany": "Enviáronse {n} invitacións",
       "failedOne": "Esta non saíu:",
       "failedMany": "Estas {n} non saíron:"
+    },
+    "feedback": {
+      "pregunta": "Que che pareceu?",
+      "gracias": "Grazas! A túa valoración axúdanos a mellorar.",
+      "estrella": "{n} estrelas",
+      "comentarioLabel": "Que fallaba ou como debería ser? (opcional)",
+      "comentarioPlaceholder": "Cóntanos que falla ou como debería ser.",
+      "enviar": "Enviar valoración",
+      "menuValorar": "Valorar a aplicación",
+      "dialogoTitulo": "Que che parece {app}?",
+      "dialogoTexto": "A túa opinión chega directamente ao equipo de MycoLegal. Se algo non funciona, usa tamén «Comunicar unha incidencia ou propor unha mellora».",
+      "preguntaApp": "A túa valoración"
     }
   },
   "unidad": {
