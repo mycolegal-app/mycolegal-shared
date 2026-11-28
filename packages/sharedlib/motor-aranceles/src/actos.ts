@@ -149,7 +149,13 @@ export function conceptosDelActo(
   if (!fila) {
     return { fila: null, conceptos: [], especiales: [], conmutadores, avisos: [`El acto ${args.codigo} no tiene criterio de minutación en el catálogo.`] };
   }
-  if ((fila.regimen ?? 'NOTARIOS') === 'POLIZAS' && h.poliza) h = { ...h, bases: { importe: h.poliza.importe, ...h.bases } };
+  if ((fila.regimen ?? 'NOTARIOS') === 'POLIZAS' && h.poliza) {
+    // La base de una póliza es su importe, se llame como se llame el hecho en la fila («importe», «importePoliza»…).
+    const nombres = [...fila.conceptos, ...(fila.adicionales ?? [])].map((c) => c.base).filter((b): b is string => !!b);
+    const bases: Record<string, number> = { importe: h.poliza.importe };
+    for (const n of nombres) bases[n] = h.poliza.importe;
+    h = { ...h, bases: { ...bases, ...h.bases } };
+  }
   if (fila.provisional) avisos.push(`Criterio de ${fila.id} provisional (${fila.pregunta ?? 'pendiente de confirmar'}).`);
   const grupo = args.grupo;
   let principales = fila.conceptos;
