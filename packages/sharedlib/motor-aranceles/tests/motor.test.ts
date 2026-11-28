@@ -1,0 +1,288 @@
+import { describe, it, expect } from 'vitest';
+import { CATALOGO_BOE as CAT } from './catalogo-boe';
+import {
+  calcularMinuta,
+  conceptosDelActo,
+  conceptosDeCopia,
+  horquilla,
+  validarCatalogo,
+  catalogoDesdeJson,
+  cargarCatalogoArancel,
+  anyosOFraccion,
+  masDeAnyos,
+  micro,
+  alCentimo,
+  euros,
+  plazoPoliza,
+  type ConceptoMinuta,
+  type Politica,
+  type Hechos,
+} from '../index';
+
+const F = '2026-11-28';
+const minuta = (conceptos: ConceptoMinuta[], extra: Record<string, unknown> = {}) => calcularMinuta(CAT, { fecha: F, conceptos, ...extra });
+const del = (codigo: string, hechos: Hechos = {}, politica?: Politica) => conceptosDelActo(CAT, { codigo, hechos, fecha: F }, politica);
+const unaLinea = (c: ConceptoMinuta) => minuta([c]).lineas[0];
+
+describe('importe exacto', () => {
+  it('redondea al céntimo al alza desde 5, sin coma flotante', () => {
+    expect(euros(alCentimo(micro('1.005')))).toBe(1.01);
+    expect(euros(alCentimo(micro('2.675')))).toBe(2.68); // 2.675 en coma flotante es 2.67499…
+    expect(euros(alCentimo(micro('-1.005')))).toBe(-1.01);
+    expect(micro(90.151816)).toBe(90151816n);
+  });
+});
+
+describe('fechas', () => {
+  it('años o fracción por calendario', () => {
+    expect(anyosOFraccion('2016-11-28', '2026-11-28')).toBe(10);
+    expect(anyosOFraccion('2016-11-27', '2026-11-28')).toBe(11);
+    expect(anyosOFraccion('2024-02-29', '2025-02-28')).toBe(1);
+    expect(masDeAnyos('2021-11-28', '2026-11-28', 5)).toBe(false); // el aniversario exacto no es «más de»
+    expect(masDeAnyos('2021-11-27', '2026-11-28', 5)).toBe(true);
+  });
+});
+
+describe('catálogo', () => {
+  it('el de referencia es válido', () => {
+    expect(validarCatalogo(CAT)).toEqual([]);
+  });
+  it('rechaza lo que el motor no sabe aplicar', () => {
+    const malo = structuredClone(CAT);
+    (malo.cifras[0].apartados['2'].regla as { tipo: string }).tipo = 'inventada';
+    malo.actos.push({ id: 'otra fila', actos: ['0501'], conceptos: [{ apartado: '9.9', concepto: 'x' }], fundamento: '' });
+    const e = validarCatalogo(malo);
+    expect(e.some((x) => x.includes('tipo de regla desconocido'))).toBe(true);
+    expect(e.some((x) => x.includes('en dos filas'))).toBe(true);
+    expect(e.some((x) => x.includes('mayúsculas'))).toBe(true);
+    expect(e.some((x) => x.includes('9.9'))).toBe(true);
+  });
+});
+
+describe('número 2', () => {
+  it('escala, rebaja del 5 % y mínimo', () => {
+    expect(unaLinea({ apartado: '2', concepto: 'c', base: 5000 }).importe).toBe(85.644225);
+    expect(unaLinea({ apartado: '2', concepto: 'c', base: 100000 }).importe).toBe(269.143275);
+    expect(unaLinea({ apartado: '2', concepto: 'c', base: 385000 }).importe).toBe(428.388465);
+    expect(unaLinea({ apartado: '2', concepto: 'c', base: 385000, reduccionPct: 25 }).importe).toBe(321.291348);
+  });
+  it('préstamo hipotecario: 70 % de la base, 25 %, rebaja y mínimo tras el descuento', () => {
+    const e = del('1201', { bases: { responsabilidad: 300000 } });
+    const m = calcularMinuta(CAT, { fecha: F, conceptos: e.conceptos });
+    expect(m.lineas[0].importe).toBe(258.947598);
+    expect(m.lineas[1].apartado).toBe('1.1.a'); // el adicional
+    expect(m.bloques.arancel).toBe(289.0); // 258,947598 + 30,050605 = 288,998203 → 289,00 (al céntimo sólo la suma)
+  });
+  it('exceso sobre la base libre: aviso si no se pacta; lo pactado si viene', () => {
+    const sin = minuta([{ apartado: '2', concepto: 'c', base: 7000000 }]);
+    expect(sin.avisos.join(' ')).toMatch(/se pacta libremente/);
+    const con = minuta([{ apartado: '2', concepto: 'c', base: 7000000, importePactado: 100 }]);
+    expect(con.lineas[0].importeBruto).toBeGreaterThan(sin.lineas[0].importeBruto);
+  });
+});
+
+describe('sin cuantía, poderes y testamentos', () => {
+  it('testamento por otorgante', () => {
+    const e = del('0201', { cantidades: { otorgantes: 2 } });
+    expect(calcularMinuta(CAT, { fecha: F, conceptos: e.conceptos }).lineas[0].importe).toBe(60.10121);
+  });
+  it('1.2: poderdantes de más de dos y apoderados de más de seis', () => {
+    const e = del('1401', { poderdantes: 4, apoderados: 8 });
+    const m = calcularMinuta(CAT, { fecha: F, conceptos: e.conceptos });
+    expect(m.lineas.map((l) => l.importe)).toEqual([30.050605, 12.020242, 1.202024]);
+  });
+  it('sin derechos', () => {
+    const e = del('1650');
+    expect(calcularMinuta(CAT, { fecha: F, conceptos: e.conceptos }).total).toBe(0);
+  });
+});
+
+describe('números 3 a 7', () => {
+  it('3.1 protesto: tramos y exceso por cada 601,01 € o fracción', () => {
+    expect(unaLinea({ apartado: '3.1', concepto: 'p', base: 100 }).importe).toBe(4.507591);
+    expect(unaLinea({ apartado: '3.1', concepto: 'p', base: 1000 }).importe).toBe(9.616194);
+    expect(unaLinea({ apartado: '3.1', concepto: 'p', base: 1202.03 }).importe).toBe(10.217206); // 601,02 de exceso = 2 fracciones
+  });
+  it('4.1: la mitad desde el duodécimo folio', () => {
+    expect(unaLinea({ apartado: '4.1', concepto: 'c', unidades: 11 }).importe).toBe(33.055671);
+    expect(unaLinea({ apartado: '4.1', concepto: 'c', unidades: 15 }).importe).toBe(39.065795);
+  });
+  it('4.3: más de cinco años en archivo, dobles y custodia por año o fracción', () => {
+    const cs = conceptosDeCopia(CAT, { tipo: 'autorizada', folios: 3, archivo: true, fechaDocumento: '2016-11-28' }, F);
+    const m = minuta(cs);
+    expect(m.lineas[0].importe).toBe(18.030366); // 3 × 3,005061 × 2
+    expect(m.lineas[1].importe).toBe(6.01012); // 10 años exactos
+    const justo5 = conceptosDeCopia(CAT, { tipo: 'simple', folios: 3, archivo: true, fechaDocumento: '2021-11-28' }, F);
+    expect(justo5).toHaveLength(1); // el aniversario exacto aún no es «más de cinco años»
+  });
+  it('5.2, 5.3, 5.4, 5.6', () => {
+    expect(unaLinea({ apartado: '5.2', concepto: 'l', unidades: 3 }).importe).toBe(12.020243);
+    // 5.3: el 2 con un 85 % de reducción, sin la rebaja del 5 % (que es del número 2).
+    expect(unaLinea({ apartado: '5.3', concepto: 'l', base: 100000 }).importe).toBe(42.496307);
+    expect(unaLinea({ apartado: '5.4', concepto: 't', unidades: 5 }).importe).toBe(5.409109);
+    expect(unaLinea({ apartado: '5.6.a', concepto: 'l', unidades: 1 }).importe).toBe(3.005061);
+  });
+  it('6.3: salidas por hora o fracción', () => {
+    const e = del('1401', { salidas: [{ horas: 1.5 }, { horas: 1, fuera: true }] });
+    const m = calcularMinuta(CAT, { fecha: F, conceptos: e.conceptos });
+    expect(m.lineas.slice(1).map((l) => l.importe)).toEqual([36.060726, 24.040484]);
+  });
+  it('7: caras desde el quinto folio; franquicias por acto', () => {
+    const normal = del('0501', { bases: { precio: 100000 }, foliosMatriz: 9, carasEnBlanco: 1 });
+    expect(calcularMinuta(CAT, { fecha: F, conceptos: normal.conceptos }).lineas[1].importe).toBe(27.045549); // 9 caras
+    const novacion = del('1204', { bases: { capital: 100000 }, foliosMatriz: 9 });
+    expect(calcularMinuta(CAT, { fecha: F, conceptos: novacion.conceptos }).lineas[1].importe).toBe(0);
+    const cancel = del('1210', { foliosMatriz: 9, copias: [{ tipo: 'autorizada', folios: 9 }] });
+    const mc = calcularMinuta(CAT, { fecha: F, conceptos: cancel.conceptos });
+    expect(mc.lineas.find((l) => l.apartado === '7')!.importe).toBe(0);
+    expect(mc.lineas.find((l) => l.apartado === '4.1')!.importe).toBe(12.020244); // sólo 4 folios de copia
+  });
+});
+
+describe('especiales y conmutadores', () => {
+  it('por todos los conceptos: absorbe todo y cobra el fijo', () => {
+    const e = del('0901', { bases: { capital: 3000 }, foliosMatriz: 12, copias: [{ tipo: 'autorizada', folios: 12 }] });
+    const m = calcularMinuta(CAT, { fecha: F, conceptos: e.conceptos, especiales: e.especiales });
+    expect(m.bloques.arancel).toBe(150);
+  });
+  it('especial sobre un apartado: reducción, mínimo, máximo y absorción de copias y folios', () => {
+    const e = del('1231', { bases: { capital: 400000 }, foliosMatriz: 20, copias: [{ tipo: 'autorizada', folios: 20 }] });
+    const m = calcularMinuta(CAT, { fecha: F, conceptos: e.conceptos, especiales: e.especiales });
+    expect(m.bloques.arancel).toBe(30); // tope
+  });
+  it('folio electrónico: por defecto se cobra por el 7; la notaría puede elegir no cobrarlo', () => {
+    const def = del('0501', { bases: { precio: 100000 }, carasElectronicas: 4 });
+    const md = calcularMinuta(CAT, { fecha: F, conceptos: def.conceptos });
+    expect(md.lineas[1].importe).toBe(12.020244);
+    expect(def.conmutadores).toEqual([{ id: 'FOLIO_ELECTRONICO', opcion: 'N7', porDefecto: true }]);
+    const cero = del('0501', { bases: { precio: 100000 }, carasElectronicas: 4 }, { conmutadores: { FOLIO_ELECTRONICO: 'CERO' } });
+    expect(calcularMinuta(CAT, { fecha: F, conceptos: cero.conceptos }).lineas[1].importe).toBe(0);
+  });
+});
+
+describe('minuta: descuento, bloques, impuesto y retención', () => {
+  it('el descuento se corta al 10 % y respeta el mínimo tras descuento', () => {
+    const m = minuta([{ apartado: '2', concepto: 'c', base: 100000 }], { descuentoPct: 25 });
+    expect(m.lineas[0].importe).toBe(242.228947); // 269,143275 − 10 %
+    expect(m.avisos.join(' ')).toMatch(/máximo del 10 %/);
+    const h = minuta([{ apartado: '2', concepto: 'c', base: 5000, minimo: 90, minimoTrasDescuento: true }], { descuentoPct: 10 });
+    expect(h.lineas[0].importe).toBe(90);
+  });
+  it('tres bloques, IVA sobre arancel y costes, suplidos sin IVA, retención', () => {
+    const m = calcularMinuta(CAT, {
+      fecha: F,
+      conceptos: [{ apartado: '2', concepto: 'c', base: 100000 }],
+      costes: [{ codigo: 'SELLO', unidades: 3 }, { codigo: 'CTN_REMISION_RP' }, { codigo: 'GESTION', importe: 40 }, { codigo: 'IUI_GRABACION', importe: 4.95 }],
+      retiene: true,
+    });
+    expect(m.bloques).toEqual({ arancel: 269.14, suplidos: 0.45, costes: 41.5 });
+    expect(m.baseImponible).toBe(310.64);
+    expect(m.impuesto).toEqual({ nombre: 'IVA', pct: 21, importe: 65.23 });
+    expect(m.retencion?.importe).toBe(46.6);
+    expect(m.total).toBe(329.72); // 269,14 + 0,45 + 41,50 + 65,23 − 46,60
+    expect(m.avisos.join(' ')).toMatch(/no se puede repercutir/);
+  });
+  it('Canarias: IGIC', () => {
+    const m = minuta([{ apartado: '1.1.a', concepto: 'p' }], { regionFiscal: 'CANARIAS' });
+    expect(m.impuesto).toEqual({ nombre: 'IGIC', pct: 7, importe: 2.1 });
+  });
+  it('horquilla para el Revisor', () => {
+    const h = horquilla(CAT, { fecha: F, conceptos: [{ apartado: '2', concepto: 'c', base: 100000 }] });
+    expect(h.maximo.bloques.arancel).toBe(269.14);
+    expect(h.minimo.bloques.arancel).toBe(242.23);
+  });
+  it('un apartado que no está en el catálogo no se inventa', () => {
+    const m = minuta([{ apartado: '9.9', concepto: 'x' }]);
+    expect(m.completa).toBe(false);
+    expect(m.avisos[0]).toMatch(/no está en el catálogo/);
+  });
+  it('la traza dice de dónde sale cada línea', () => {
+    const e = del('0501', { bases: { precio: 100000 } });
+    const m = calcularMinuta(CAT, { fecha: F, conceptos: e.conceptos });
+    expect(m.catalogoVersion).toBe('prueba');
+    expect(m.lineas[0].traza).toEqual({ cifras: 'RD-1612-2011', fila: 'COMPRAVENTA', especial: null, conmutador: null });
+  });
+});
+
+describe('pólizas', () => {
+  const hechosPoliza = (extra: Record<string, unknown> = {}) => ({
+    poliza: { importe: 150000, fechaPoliza: '2026-11-28', fechaVencimiento: '2031-11-28', partes: 2, ...extra },
+  });
+  it('plazo de seis meses', () => {
+    expect(plazoPoliza({ importe: 1, fechaPoliza: '2026-08-31', fechaVencimiento: '2027-02-28' }, F).plazo).toBe('CORTO');
+    expect(plazoPoliza({ importe: 1, fechaPoliza: '2026-08-31', fechaVencimiento: '2027-03-01' }, F).plazo).toBe('LARGO');
+    expect(plazoPoliza({ importe: 1 }, F).aviso).toMatch(/vencimiento/);
+  });
+  it('escalado del despacho por defecto (provisional, Nº 122) y Decreto puro por parte', () => {
+    const e = del('1701', hechosPoliza());
+    expect(e.conmutadores[0]).toEqual({ id: 'POLIZAS_ESCALA', opcion: 'ESCALADO', porDefecto: true });
+    expect(e.avisos.join(' ')).toMatch(/Nº 122/);
+    expect(calcularMinuta(CAT, { fecha: F, conceptos: e.conceptos }).lineas[0].importe).toBe(390.15182);
+    const d = del('1701', hechosPoliza(), { conmutadores: { POLIZAS_ESCALA: 'DECRETO' } });
+    expect(calcularMinuta(CAT, { fecha: F, conceptos: d.conceptos }).lineas[0].importe).toBe(450);
+  });
+  it('desdoblada: el notario de la entidad, el 1.1.h; el del adherente, el total menos eso', () => {
+    const ent = del('1701', hechosPoliza({ reparto: 'DESDOBLADA', lado: 'ENTIDAD' }));
+    expect(calcularMinuta(CAT, { fecha: F, conceptos: ent.conceptos }).lineas[0].importe).toBe(30.050605);
+    const adh = del('1701', hechosPoliza({ reparto: 'DESDOBLADA', lado: 'ADHERENTE' }));
+    expect(calcularMinuta(CAT, { fecha: F, conceptos: adh.conceptos }).lineas[0].importe).toBe(360.101215);
+  });
+  it('desdoblada pequeña: nunca negativa, y el mínimo de intervención', () => {
+    const adh = del('1701', hechosPoliza({ importe: 1000, reparto: 'DESDOBLADA', lado: 'ADHERENTE' }));
+    const m = calcularMinuta(CAT, { fecha: F, conceptos: adh.conceptos });
+    expect(m.lineas[0].importe).toBe(12.020242);
+    expect(m.avisos.join(' ')).toMatch(/negativo/);
+  });
+  it('el descuento de las pólizas es libre (arancel de máximos)', () => {
+    const e = del('1701', hechosPoliza());
+    const m = calcularMinuta(CAT, { fecha: F, conceptos: e.conceptos, descuentoPct: 30 });
+    expect(m.lineas[0].importe).toBe(273.106274);
+  });
+});
+
+describe('carga', () => {
+  it('lee el formato anterior del catálogo (arancel.json de hoy) sin inventar lo que no trae', async () => {
+    const antiguo = {
+      cifras: [
+        {
+          id: 'RD-1612-2011',
+          vigenteDesde: null,
+          fundamento: 'x',
+          cifras: {
+            minimoN2: 90.151816,
+            baseMinimoN2: 6010.12,
+            baseLibreN2: 6010121.04,
+            tramosN2: [
+              { hasta: 30050.61, porMil: 4.5 },
+              { hasta: 60101.21, porMil: 1.5 },
+              { hasta: 150253.03, porMil: 1 },
+              { hasta: 601012.1, porMil: 0.5 },
+              { hasta: 6010121.04, porMil: 0.3 },
+            ],
+            sinCuantia: { '1.1.a': 30.050605 },
+            copiaAutorizadaFolio: 3.005061,
+            rebajaN2: 0.05,
+            descuentoMaximo: 0.1,
+          },
+        },
+      ],
+      actos: [{ id: 'COMPRAVENTA', actos: ['0501'], concepto: 'Compraventa', numero: '2', base: 'precio', fundamento: 'x' }],
+    };
+    const cat = catalogoDesdeJson(antiguo, '1.2.21');
+    expect(validarCatalogo(cat)).toEqual([]);
+    expect(cat.cifras[0].apartados['4.1']).toBeUndefined();
+    const e = conceptosDelActo(cat, { codigo: '0501', fecha: F, hechos: { bases: { precio: 100000 } } });
+    expect(calcularMinuta(cat, { fecha: F, conceptos: e.conceptos }).lineas[0].importe).toBe(269.143275);
+  });
+  it('desde la BD por un puerto, aunque la tabla de reglas aún no exista', async () => {
+    const puerto = {
+      arancelCifrasGlobal: { findMany: async () => [{ id: 'V', vigenteDesde: null, fundamento: 'x', cifras: CAT.cifras[0], version: '9.9.9' }] },
+      arancelActoGlobal: { findMany: async () => [{ id: 'COMPRAVENTA', actos: ['0501'], concepto: 'c', numero: '2', base: 'precio', fundamento: 'x' }] },
+      arancelReglaGlobal: { findMany: async () => Promise.reject(Object.assign(new Error('no existe'), { code: 'P2021' })) },
+    };
+    const cat = await cargarCatalogoArancel(puerto);
+    expect(cat?.version).toBe('9.9.9');
+    expect(cat?.especiales).toEqual([]);
+    expect(Object.keys(cat!.cifras[0].apartados)).toContain('4.1');
+  });
+});

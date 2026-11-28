@@ -7,7 +7,8 @@
     "registry": "https://npm.pkg.github.com"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test:motor-aranceles": "vitest run motor-aranceles"
   },
   "repository": {
     "type": "git",
@@ -44,7 +45,8 @@
     "document-templates.ts",
     "requisitos-repo.ts",
     "idiomas-documento.ts",
-    "server"
+    "server",
+    "motor-aranceles"
   ],
   "peerDependencies": {
     "@google-cloud/storage": ">=7",

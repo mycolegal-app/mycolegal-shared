@@ -1,5 +1,14 @@
 # mycolegal-sharedlib — Changelog
 
+## (sin publicar) — motor-aranceles: el motor único de minutación (2026-11-28)
+
+`motor-aranceles` (nuevo, `@mycolegal-app/sharedlib/motor-aranceles`): F8.2 del plan de FacturaE. Un solo cálculo del
+Arancel de los Notarios (RD 1426/1989, números 1 a 7) y del de pólizas (Decreto de 15-12-1950), con las cifras, los
+criterios por acto, los especiales, los costes y los conmutadores del catálogo universal; aquí no hay ninguna cifra.
+Importes exactos a seis decimales y al céntimo sólo la suma de cada bloque; traza por línea; lee también el formato del
+catálogo anterior a la F8.1. Detalle en `motor-aranceles/README.md`; 32 pruebas (`npm run test:motor-aranceles`) con
+las cifras del texto consolidado del BOE.
+
 ## 0.12.53 — idioma: «EU» cuenta como EUS (2026-11-27)
 
 `server/language`: `pickLanguage('EU')` devuelve `EUS`. Era el código con que el perfil de auth guardaba el euskera, y sin

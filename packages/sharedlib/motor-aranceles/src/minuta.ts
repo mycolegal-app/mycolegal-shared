@@ -1,0 +1,444 @@
+/**
+ * La minuta: conceptos del Arancel (bloque 1), suplidos (bloque 2) y costes y extraarancelarios (bloque 3), con el
+ * descuento, el impuesto indirecto y la retención. Cada línea lleva su traza: versión del catálogo, cifras, apartado,
+ * fila del acto, especial y conmutador.
+ *
+ * Orden en un concepto del Arancel (el del núcleo del Revisor, que ya validó Javier):
+ *   regla → parte de la base (basePct) → reducción → rebaja del 5 % sobre lo que queda → × partes → mínimo y máximo
+ *   → × veces → descuento → mínimo tras el descuento.
+ * Todo a seis decimales; al céntimo, sólo la suma de cada bloque.
+ */
+import type { CatalogoArancel, Coste, Especial, Regimen, RegionFiscal, VersionCifras } from './catalogo';
+import { cifrasVigentes } from './catalogo';
+import { aplicarRegla } from './reglas';
+import { type Micro, micro, pct, veces, por, alCentimo, suma, euros, formatoEur, max, min } from './importe';
+
+/** Un concepto que hay que minutar. Lo da `conceptosDelActo` o la app directamente. */
+export interface ConceptoMinuta {
+  apartado: string;
+  concepto: string;
+  regimen?: Regimen;
+  /** Acto o documento al que pertenece: los especiales «por todos los conceptos» sólo absorben los de su grupo. */
+  grupo?: string;
+  base?: number | null;
+  unidades?: number | null;
+  /** Veces que se repite el concepto (documentos iguales, otorgantes…). */
+  veces?: number | null;
+  /** Partes contratantes, si el apartado se cobra por parte. */
+  partes?: number | null;
+  basePct?: number | null;
+  reduccionPct?: number | null;
+  minimo?: number | null;
+  minimoTrasDescuento?: boolean | null;
+  maximo?: number | null;
+  /** Multiplicador decimal (4.3: derechos dobles; desdoblada: la parte de un lado). */
+  factor?: number | null;
+  /** Restar un importe tras la escala (póliza desdoblada impuesta: el total menos lo del otro notario). */
+  restar?: number | null;
+  /** Calcular con la regla de otro apartado (conmutador de escala). */
+  escala?: string | null;
+  importePactado?: number | null;
+  /** Variante del concepto para los conmutadores (folio «electronico»). */
+  variante?: string | null;
+  noCobrar?: boolean | null;
+  /** Origen, para la traza. */
+  fila?: string | null;
+  especial?: string | null;
+  conmutador?: { id: string; opcion: string; porDefecto: boolean } | null;
+  fundamento?: string | null;
+}
+
+/** Un suplido o coste: del catálogo (`codigo`) o libre. */
+export interface CosteMinuta {
+  codigo?: string;
+  nombre?: string;
+  /** Importe por unidad. Si el coste del catálogo lo trae, no hace falta; si viene, manda el de aquí (precio del despacho). */
+  importe?: number | null;
+  unidades?: number | null;
+  bloque?: 2 | 3;
+  iva?: boolean;
+  retencion?: boolean;
+}
+
+export interface EspecialAplicado {
+  id: string;
+  grupo?: string;
+  /** Hechos que activan los suplementos («garaje»: 1). */
+  hechos?: Record<string, unknown>;
+}
+
+export interface EncargoMinuta {
+  /** Fecha del documento («AAAA-MM-DD»): elige la versión de las cifras. */
+  fecha: string;
+  conceptos: ConceptoMinuta[];
+  costes?: CosteMinuta[];
+  especiales?: EspecialAplicado[];
+  /** Descuento en %, sobre los conceptos que lo admiten. Se corta al máximo legal de cada régimen. */
+  descuentoPct?: number | null;
+  regionFiscal?: RegionFiscal;
+  /** El cliente está obligado a retener (empresa o profesional). */
+  retiene?: boolean;
+  /** Retención distinta de la del catálogo (inicio de actividad: 7 %). */
+  retencionPct?: number | null;
+  /** Sin impuesto indirecto (operación exenta o no sujeta). */
+  sinImpuesto?: boolean;
+}
+
+export interface LineaArancel {
+  apartado: string;
+  concepto: string;
+  regimen: Regimen;
+  grupo?: string;
+  /** Antes del descuento, a seis decimales. */
+  importeBruto: number;
+  descuento: number;
+  /** Lo que se cobra, a seis decimales. */
+  importe: number;
+  desglose: string[];
+  fundamento: string;
+  traza: {
+    cifras: string | null;
+    fila?: string | null;
+    especial?: string | null;
+    conmutador?: { id: string; opcion: string; porDefecto: boolean } | null;
+  };
+  calculado: boolean;
+}
+
+export interface LineaCoste {
+  codigo?: string;
+  nombre: string;
+  bloque: 2 | 3;
+  importe: number;
+  iva: boolean;
+  retencion: boolean;
+  fundamento?: string;
+}
+
+export interface Minuta {
+  fecha: string;
+  catalogoVersion: string | null;
+  cifras: { regimen: Regimen; id: string }[];
+  lineas: LineaArancel[];
+  costes: LineaCoste[];
+  bloques: { arancel: number; suplidos: number; costes: number };
+  descuentoPct: number;
+  /** Total del bloque 1 sin descuento (extremo alto de la horquilla). */
+  arancelSinDescuento: number;
+  baseImponible: number;
+  impuesto: { nombre: 'IVA' | 'IGIC' | 'IPSI'; pct: number; importe: number } | null;
+  retencion: { pct: number; base: number; importe: number } | null;
+  total: number;
+  /** Algún concepto no se ha podido calcular (falta un dato o una cifra en el catálogo). */
+  completa: boolean;
+  avisos: string[];
+}
+
+const eur = (m: Micro, d: 2 | 6 = 2) => formatoEur(m, d);
+
+interface Interna {
+  c: ConceptoMinuta;
+  version: VersionCifras | null;
+  bruto: Micro;
+  minimoTrasDescuento: Micro | null;
+  admiteDescuento: boolean;
+  desglose: string[];
+  fundamento: string;
+  calculado: boolean;
+}
+
+function calcularConcepto(cat: CatalogoArancel, fecha: string, c: ConceptoMinuta, avisos: string[]): Interna {
+  const regimen = c.regimen ?? 'NOTARIOS';
+  const version = cifrasVigentes(cat, regimen, fecha);
+  const vacio = (motivo: string): Interna => {
+    avisos.push(`${c.concepto} (${c.apartado}): ${motivo}`);
+    return { c, version, bruto: 0n, minimoTrasDescuento: null, admiteDescuento: false, desglose: [], fundamento: c.fundamento ?? '', calculado: false };
+  };
+  if (!version) return vacio(`no hay cifras del régimen ${regimen} para el ${fecha}`);
+  if (c.noCobrar) {
+    return { c, version, bruto: 0n, minimoTrasDescuento: null, admiteDescuento: false, desglose: ['no se cobra'], fundamento: c.fundamento ?? '', calculado: true };
+  }
+  const apartado = version.apartados[c.apartado];
+  const reglaDe = version.apartados[c.escala ?? c.apartado];
+  if (!apartado || !reglaDe) return vacio(`el apartado ${c.escala ?? c.apartado} no está en el catálogo (${version.id})`);
+
+  const desglose: string[] = [];
+  let baseAplicada = c.base ?? null;
+  if (c.basePct != null && c.basePct !== 100 && baseAplicada != null) {
+    baseAplicada = euros(pct(micro(baseAplicada), c.basePct));
+    desglose.push(`el ${c.basePct} % de la base: ${eur(micro(baseAplicada))}`);
+  }
+  const r = aplicarRegla(reglaDe.regla, { base: baseAplicada, unidades: c.unidades, importePactado: c.importePactado }, (id) => version.apartados[id]?.regla);
+  for (const a of r.avisos) avisos.push(`${c.concepto} (${c.apartado}): ${a}`);
+  if (!r.calculado) {
+    return { c, version, bruto: 0n, minimoTrasDescuento: null, admiteDescuento: false, desglose: r.desglose, fundamento: apartado.fundamento, calculado: false };
+  }
+  desglose.push(...r.desglose);
+  let imp = r.importe;
+
+  if (c.reduccionPct) {
+    const red = pct(imp, c.reduccionPct);
+    imp -= red;
+    desglose.push(`reducción del ${c.reduccionPct} %: −${eur(red, 6)}`);
+  }
+  if (apartado.rebaja && version.rebajaPct) {
+    const reb = pct(imp, version.rebajaPct);
+    imp -= reb;
+    desglose.push(`rebaja del ${version.rebajaPct} %${version.fundamentoRebaja ? ` (${version.fundamentoRebaja})` : ''}: −${eur(reb, 6)}`);
+  }
+  if (c.factor != null && c.factor !== 1) {
+    imp = por(imp, c.factor);
+    desglose.push(`× ${String(c.factor).replace('.', ',')}: ${eur(imp, 6)}`);
+  }
+  if (apartado.porParte && c.partes != null && c.partes > 1) {
+    imp = veces(imp, c.partes);
+    desglose.push(`× ${c.partes} partes: ${eur(imp, 6)}`);
+  }
+  if (c.restar) {
+    const antes = imp;
+    imp = max(0n, imp - micro(c.restar));
+    desglose.push(`menos ${eur(micro(c.restar), 6)}: ${eur(imp, 6)}`);
+    if (antes < micro(c.restar)) avisos.push(`${c.concepto}: lo que queda tras restar ${eur(micro(c.restar))} sería negativo; se deja en 0 €.`);
+  }
+  if (c.minimo != null && imp < micro(c.minimo)) {
+    imp = micro(c.minimo);
+    desglose.push(`por debajo del mínimo: se cobra el mínimo, ${eur(imp, 6)}`);
+  }
+  if (c.maximo != null && imp > micro(c.maximo)) {
+    imp = micro(c.maximo);
+    desglose.push(`por encima del máximo: se cobra el máximo, ${eur(imp, 6)}`);
+  }
+  const n = c.veces ?? 1;
+  if (n !== 1) {
+    imp = veces(imp, n);
+    desglose.push(`× ${n}: ${eur(imp, 6)}`);
+  }
+  return {
+    c,
+    version,
+    bruto: imp,
+    minimoTrasDescuento: c.minimoTrasDescuento && c.minimo != null ? veces(micro(c.minimo), n) : null,
+    admiteDescuento: apartado.descuento !== false,
+    desglose,
+    fundamento: c.fundamento ?? apartado.fundamento,
+    calculado: true,
+  };
+}
+
+/** Coincide el apartado con un prefijo de absorción («4» absorbe 4.1, 4.2…; «*», todo). */
+const absorbido = (apartado: string, prefijos: string[]) =>
+  prefijos.some((p) => p === '*' || apartado === p || apartado.startsWith(`${p}.`));
+
+function aplicarEspeciales(cat: CatalogoArancel, encargo: EncargoMinuta, internas: Interna[], avisos: string[]): Interna[] {
+  const salida = [...internas];
+  for (const ea of encargo.especiales ?? []) {
+    const e: Especial | undefined = cat.especiales.find((x) => x.id === ea.id);
+    if (!e) {
+      avisos.push(`Arancel especial «${ea.id}»: no está en el catálogo; no se ha aplicado.`);
+      continue;
+    }
+    const delGrupo = (i: Interna) => (ea.grupo ?? undefined) === (i.c.grupo ?? undefined);
+    const absorbe = e.absorbe ?? [];
+    for (const i of salida) {
+      if (!delGrupo(i) || i.c.especial === e.id) continue;
+      const esSobre = e.sobre && i.c.apartado === e.sobre;
+      if (esSobre) {
+        let imp = i.bruto;
+        if (e.reduccionPct) {
+          const red = pct(imp, e.reduccionPct);
+          imp -= red;
+          i.desglose.push(`${e.nombre}: reducción del ${e.reduccionPct} %: −${eur(red, 6)}`);
+        }
+        if (e.minimo != null && imp < micro(e.minimo)) {
+          imp = micro(e.minimo);
+          i.desglose.push(`${e.nombre}: mínimo de ${eur(imp, 6)}`);
+        }
+        if (e.maximo != null && imp > micro(e.maximo)) {
+          imp = micro(e.maximo);
+          i.desglose.push(`${e.nombre}: máximo de ${eur(imp, 6)}`);
+        }
+        i.bruto = imp;
+        i.c = { ...i.c, especial: e.id };
+        i.fundamento = `${i.fundamento}; ${e.fundamento}`;
+        continue;
+      }
+      if (absorbe.length && absorbido(i.c.apartado, absorbe)) {
+        i.bruto = 0n;
+        i.minimoTrasDescuento = null;
+        i.desglose.push(`incluido en «${e.nombre}» (por todos los conceptos)`);
+        i.c = { ...i.c, especial: e.id };
+      }
+    }
+    if (e.importeFijo != null) {
+      let imp = micro(e.importeFijo);
+      const desglose = [`${e.nombre}: ${eur(imp, 6)}`];
+      for (const s of e.suplementos ?? []) {
+        const v = ea.hechos?.[s.hecho];
+        const n = typeof v === 'number' ? v : v ? 1 : 0;
+        if (n > 0) {
+          const sup = veces(micro(s.importe), n);
+          imp += sup;
+          desglose.push(`${s.concepto}${n > 1 ? ` × ${n}` : ''}: +${eur(sup, 6)}`);
+        }
+      }
+      const version = cifrasVigentes(cat, 'NOTARIOS', encargo.fecha);
+      salida.push({
+        c: { apartado: e.id, concepto: e.nombre, grupo: ea.grupo, especial: e.id },
+        version,
+        bruto: imp,
+        minimoTrasDescuento: null,
+        admiteDescuento: true,
+        desglose,
+        fundamento: e.fundamento,
+        calculado: true,
+      });
+    }
+    if (e.provisional) avisos.push(`Arancel especial «${e.nombre}»: provisional (${e.pregunta ?? 'pendiente de confirmar'}).`);
+  }
+  return salida;
+}
+
+function lineaCoste(cat: CatalogoArancel, fecha: string, c: CosteMinuta, avisos: string[]): (LineaCoste & { micro: Micro }) | null {
+  const def: Coste | undefined = c.codigo ? vigenteCoste(cat, c.codigo, fecha) : undefined;
+  if (c.codigo && !def) avisos.push(`Coste «${c.codigo}»: no está en el catálogo; se toma tal como viene.`);
+  if (def?.clase === 'NO_REPERCUTIBLE') {
+    avisos.push(`«${def.nombre}» no se puede repercutir al cliente (${def.fundamento}); no se ha incluido.`);
+    return null;
+  }
+  const precio = c.importe ?? def?.importe ?? null;
+  if (precio == null) {
+    avisos.push(`Coste «${c.nombre ?? def?.nombre ?? c.codigo}»: sin importe; no se ha incluido.`);
+    return null;
+  }
+  const n = c.unidades ?? 1;
+  const m = Number.isInteger(n) ? veces(micro(precio), n) : por(micro(precio), n);
+  const bloque = def ? def.bloque : (c.bloque ?? 3);
+  const esSuplido = bloque === 2;
+  return {
+    codigo: c.codigo,
+    nombre: c.nombre ?? def?.nombre ?? c.codigo ?? 'Coste',
+    bloque,
+    importe: euros(m),
+    iva: esSuplido ? false : (def?.iva ?? c.iva ?? true),
+    retencion: esSuplido ? false : (def?.retencion ?? c.retencion ?? true),
+    fundamento: def?.fundamento,
+    micro: m,
+  };
+}
+
+function vigenteCoste(cat: CatalogoArancel, codigo: string, fecha: string): Coste | undefined {
+  const candidatos = cat.costes.filter((c) => c.codigo === codigo && (c.vigenteDesde == null || c.vigenteDesde <= fecha));
+  return candidatos.sort((a, b) => (b.vigenteDesde ?? '').localeCompare(a.vigenteDesde ?? ''))[0];
+}
+
+/** Calcula la minuta. No lanza: lo que no puede calcular lo dice en `avisos` y deja `completa: false`. */
+export function calcularMinuta(cat: CatalogoArancel, encargo: EncargoMinuta): Minuta {
+  const avisos: string[] = [];
+  let internas = encargo.conceptos.map((c) => calcularConcepto(cat, encargo.fecha, c, avisos));
+  internas = aplicarEspeciales(cat, encargo, internas, avisos);
+
+  // Descuento: el pedido, cortado al máximo de cada régimen.
+  const pedido = Math.max(0, encargo.descuentoPct ?? 0);
+  const lineas: LineaArancel[] = [];
+  const brutos: Micro[] = [];
+  const netos: Micro[] = [];
+  const avisosDescuento = new Set<string>();
+  for (const i of internas) {
+    const maxLegal = i.version?.descuentoMaximoPct;
+    let d = i.admiteDescuento ? pedido : 0;
+    if (maxLegal != null && d > maxLegal) {
+      avisosDescuento.add(`El descuento del ${pedido} % supera el máximo del ${maxLegal} %${i.version?.fundamentoDescuento ? ` (${i.version.fundamentoDescuento})` : ''}: se aplica el ${maxLegal} %.`);
+      d = maxLegal;
+    }
+    if (d > 100) d = 100;
+    let neto = d ? i.bruto - pct(i.bruto, d) : i.bruto;
+    if (i.minimoTrasDescuento != null && neto < i.minimoTrasDescuento) neto = min(i.bruto, i.minimoTrasDescuento);
+    const desc = i.bruto - neto;
+    if (desc) i.desglose.push(`descuento del ${d} %: −${eur(desc, 6)}`);
+    brutos.push(i.bruto);
+    netos.push(neto);
+    lineas.push({
+      apartado: i.c.apartado,
+      concepto: i.c.concepto,
+      regimen: i.c.regimen ?? 'NOTARIOS',
+      grupo: i.c.grupo,
+      importeBruto: euros(i.bruto),
+      descuento: euros(desc),
+      importe: euros(neto),
+      desglose: i.desglose,
+      fundamento: i.fundamento,
+      traza: { cifras: i.version?.id ?? null, fila: i.c.fila ?? null, especial: i.c.especial ?? null, conmutador: i.c.conmutador ?? null },
+      calculado: i.calculado,
+    });
+  }
+  avisos.push(...avisosDescuento);
+
+  const costes = (encargo.costes ?? []).map((c) => lineaCoste(cat, encargo.fecha, c, avisos)).filter((x): x is LineaCoste & { micro: Micro } => !!x);
+
+  // Bloques, cada uno al céntimo sólo en su suma.
+  const arancel = alCentimo(suma(netos));
+  const arancelSinDescuento = alCentimo(suma(brutos));
+  const suplidos = alCentimo(suma(costes.filter((c) => c.bloque === 2).map((c) => c.micro)));
+  const b3 = costes.filter((c) => c.bloque === 3);
+  const costes3 = alCentimo(suma(b3.map((c) => c.micro)));
+  const costes3Iva = alCentimo(suma(b3.filter((c) => c.iva).map((c) => c.micro)));
+  const costes3Ret = alCentimo(suma(b3.filter((c) => c.retencion).map((c) => c.micro)));
+
+  // Impuesto y retención: de la versión de NOTARIOS vigente (o de la primera que lo traiga).
+  const versiones = [...new Map(internas.filter((i) => i.version).map((i) => [i.version!.id, i.version!])).values()];
+  const fiscal = (cifrasVigentes(cat, 'NOTARIOS', encargo.fecha) ?? versiones[0])?.fiscal ?? null;
+  const region = encargo.regionFiscal ?? 'COMUN';
+  const baseImponible = arancel + costes3Iva;
+  let impuesto: Minuta['impuesto'] = null;
+  let impuestoM = 0n;
+  if (!encargo.sinImpuesto) {
+    const def = fiscal?.impuestos?.[region];
+    if (def) {
+      impuestoM = alCentimo(pct(baseImponible, def.pct));
+      impuesto = { nombre: def.impuesto, pct: def.pct, importe: euros(impuestoM) };
+    } else {
+      avisos.push(`No hay impuesto definido para la región fiscal ${region} en el catálogo: la minuta va sin él.`);
+    }
+  }
+  let retencion: Minuta['retencion'] = null;
+  let retM = 0n;
+  if (encargo.retiene) {
+    const p = encargo.retencionPct ?? fiscal?.retencionPct;
+    if (p != null) {
+      const base = arancel + costes3Ret;
+      retM = alCentimo(pct(base, p));
+      retencion = { pct: p, base: euros(base), importe: euros(retM) };
+    } else {
+      avisos.push('El cliente retiene y el catálogo no trae el tipo de retención: la minuta va sin ella.');
+    }
+  }
+
+  const total = arancel + suplidos + costes3 + impuestoM - retM;
+  return {
+    fecha: encargo.fecha,
+    catalogoVersion: cat.version,
+    cifras: versiones.map((v) => ({ regimen: v.regimen ?? 'NOTARIOS', id: v.id })),
+    lineas,
+    costes: costes.map(({ micro: _m, ...l }) => l),
+    bloques: { arancel: euros(arancel), suplidos: euros(suplidos), costes: euros(costes3) },
+    descuentoPct: pedido,
+    arancelSinDescuento: euros(arancelSinDescuento),
+    baseImponible: euros(baseImponible),
+    impuesto,
+    retencion,
+    total: euros(total),
+    completa: lineas.every((l) => l.calculado),
+    avisos,
+  };
+}
+
+/**
+ * La horquilla de lo que se puede cobrar: sin descuento y con el descuento máximo de cada régimen. Es lo que compara
+ * el Revisor con la minuta que se le da.
+ */
+export function horquilla(cat: CatalogoArancel, encargo: EncargoMinuta): { maximo: Minuta; minimo: Minuta } {
+  return {
+    maximo: calcularMinuta(cat, { ...encargo, descuentoPct: 0 }),
+    minimo: calcularMinuta(cat, { ...encargo, descuentoPct: 100 }),
+  };
+}
