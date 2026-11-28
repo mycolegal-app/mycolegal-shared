@@ -14,6 +14,8 @@ export interface Politica {
   conmutadores?: Record<string, string>;
   /** Descuento habitual en %. */
   descuentoPct?: number | null;
+  /** A qué conceptos se aplica (Nº 125). */
+  descuentoAmbito?: 'TODOS' | 'SOLO_N2' | 'NINGUNO' | null;
   /** Precio del despacho de cada coste EXTRA_LIBRE (código → euros). */
   precios?: Record<string, number>;
 }
@@ -71,20 +73,26 @@ export interface ExpansionActo {
 }
 
 /** La opción que rige en un conmutador para esta notaría. */
-export function opcionDe(c: Conmutador, politica?: Politica): { codigo: string; efecto: Efecto; porDefecto: boolean; etiqueta: string } {
+export function opcionDe(
+  c: Conmutador,
+  politica?: Politica,
+): { codigo: string; efecto: Efecto; porDefecto: boolean; etiqueta: string; aviso: string | null } {
   const elegida = politica?.conmutadores?.[c.id];
   const valida = elegida != null ? c.opciones.find((x) => x.codigo === elegida) : undefined;
   const o = valida ?? c.opciones.find((x) => x.codigo === c.porDefecto)!;
-  return { codigo: o.codigo, efecto: o.efecto ?? {}, porDefecto: !valida, etiqueta: o.etiqueta };
+  return { codigo: o.codigo, efecto: o.efecto ?? {}, porDefecto: !valida, etiqueta: o.etiqueta, aviso: o.aviso ?? null };
 }
 
-function aplicarEfecto(c: ConceptoMinuta, e: Efecto, marca: ConceptoMinuta['conmutador']): ConceptoMinuta {
-  const r: ConceptoMinuta = { ...c, conmutador: marca };
+type Marca = { id: string; opcion: string; porDefecto: boolean };
+
+function aplicarEfecto(c: ConceptoMinuta, e: Efecto, marca: Marca): ConceptoMinuta {
+  const r: ConceptoMinuta = { ...c, conmutadores: [...(c.conmutadores ?? []), marca] };
   if (e.noCobrar) r.noCobrar = true;
   if (e.apartado) r.apartado = e.apartado;
   if (e.reduccionPct != null) r.reduccionPct = e.reduccionPct;
   if (e.basePct != null) r.basePct = e.basePct;
   if (e.escala) r.escala = e.escala;
+  if (e.sinRebaja) r.sinRebaja = true;
   return r;
 }
 
@@ -141,7 +149,7 @@ export function conceptosDelActo(
   const grupo = args.grupo;
   let principales = fila.conceptos;
   let especial = h.especial ?? fila.especial ?? null;
-  const efectosConceptos: { e: Efecto; marca: ConceptoMinuta['conmutador'] }[] = [];
+  const efectosConceptos: { e: Efecto; marca: Marca }[] = [];
 
   // Conmutadores del acto: pueden sustituir los conceptos (desdoble) o cambiarlos.
   for (const id of fila.conmutadores ?? []) {
@@ -150,6 +158,7 @@ export function conceptosDelActo(
     const o = opcionDe(c, politica);
     const marca = { id: c.id, opcion: o.codigo, porDefecto: o.porDefecto };
     conmutadores.push(marca);
+    if (o.aviso) avisos.push(`${c.pregunta} → ${o.etiqueta}: ${o.aviso}`);
     if (c.provisional) avisos.push(`Conmutador «${c.pregunta}»: valor por defecto provisional (${c.preguntaPendiente ?? 'pendiente'}).`);
     if (o.efecto.conceptos?.length) principales = o.efecto.conceptos;
     if (o.efecto.especial) especial = o.efecto.especial;
@@ -193,8 +202,26 @@ export function conceptosDelActo(
   }
 
   // 4 · copias.
+  let absorbidas = fila.folios?.copiasAbsorbidas ?? 0;
   for (const cp of h.copias ?? []) {
-    conceptos.push(...conceptosDeCopia(cat, cp, args.fecha, { ...comun }, fila.folios?.copiaCobraHasta ?? null, avisos));
+    let resto = cp;
+    if (cp.tipo === 'autorizada' && absorbidas > 0) {
+      const n = cp.veces ?? 1;
+      const k = Math.min(n, absorbidas);
+      absorbidas -= k;
+      conceptos.push({
+        ...comun,
+        apartado: '4.1',
+        concepto: `${cp.concepto ?? 'Copia autorizada'} (incluida en el acto)`,
+        unidades: cp.folios,
+        veces: k,
+        noCobrar: true,
+        fundamento: fila.fundamento,
+      });
+      if (n === k) continue;
+      resto = { ...cp, veces: n - k };
+    }
+    conceptos.push(...conceptosDeCopia(cat, resto, args.fecha, { ...comun }, fila.folios?.copiaCobraHasta ?? null, avisos));
   }
 
   // 5.2 · legitimación de firmas; 6.2 · diligencias; 6.3 · salidas.
@@ -258,12 +285,15 @@ export function aplicarConmutadoresDeAmbito(
   for (const c of cat.conmutadores) {
     if (!c.ambito.apartado && !c.ambito.global) continue;
     const afecta = (x: ConceptoMinuta) =>
-      !x.conmutador &&
+      !(x.conmutadores ?? []).some((m) => m.id === c.id) &&
       (c.ambito.global || (x.apartado === c.ambito.apartado && (c.ambito.variante ?? null) === (x.variante ?? null)));
     if (!salida.some(afecta)) continue;
     const o = opcionDe(c, politica);
     const marca = { id: c.id, opcion: o.codigo, porDefecto: o.porDefecto };
-    if (!registro.some((r) => r.id === c.id)) registro.push(marca);
+    if (!registro.some((r) => r.id === c.id)) {
+      registro.push(marca);
+      if (o.aviso) avisos.push(`${c.pregunta} → ${o.etiqueta}: ${o.aviso}`);
+    }
     if (c.provisional) avisos.push(`Conmutador «${c.pregunta}»: valor por defecto provisional (${c.preguntaPendiente ?? 'pendiente'}).`);
     salida = salida.map((x) => (afecta(x) ? aplicarEfecto(x, o.efecto, marca) : x));
   }

@@ -66,6 +66,12 @@ export function conceptosDePoliza(
   const fijoEntidad = h11?.regla.tipo === 'fijo' ? h11.regla.importe : null;
 
   for (const c of principales) {
+    // Un apartado de pólizas que no es una escala (P.MINIMO, la rectificación sin cuantía) va tal cual.
+    const propio = version?.apartados[c.apartado];
+    if (propio && propio.regla.tipo !== 'escala' && propio.regla.tipo !== 'segunBase') {
+      salida.push({ ...c, regimen: 'POLIZAS', escala: null });
+      continue;
+    }
     const pref = prefijo ?? c.apartado.split('.')[0];
     const candidatos = [`${pref}.${plazo}.${gar}`, `${pref}.${plazo}`];
     const apartado = candidatos.find((x) => version?.apartados[x]) ?? null;

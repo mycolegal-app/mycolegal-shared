@@ -41,10 +41,13 @@ export interface ConceptoMinuta {
   /** Variante del concepto para los conmutadores (folio «electronico»). */
   variante?: string | null;
   noCobrar?: boolean | null;
+  /** Sin la rebaja de la versión aunque el apartado la lleve (conmutador de la notaría). */
+  sinRebaja?: boolean | null;
   /** Origen, para la traza. */
   fila?: string | null;
   especial?: string | null;
-  conmutador?: { id: string; opcion: string; porDefecto: boolean } | null;
+  /** Conmutadores que han decidido algo de este concepto. */
+  conmutadores?: { id: string; opcion: string; porDefecto: boolean }[] | null;
   fundamento?: string | null;
 }
 
@@ -75,6 +78,11 @@ export interface EncargoMinuta {
   especiales?: EspecialAplicado[];
   /** Descuento en %, sobre los conceptos que lo admiten. Se corta al máximo legal de cada régimen. */
   descuentoPct?: number | null;
+  /**
+   * A qué conceptos del Arancel se aplica el descuento (política de la notaría, Javier Nº 125): TODOS (por defecto),
+   * SOLO_N2 (sólo el número 2) o NINGUNO. Nunca a suplidos ni costes.
+   */
+  descuentoAmbito?: 'TODOS' | 'SOLO_N2' | 'NINGUNO' | null;
   regionFiscal?: RegionFiscal;
   /** El cliente está obligado a retener (empresa o profesional). */
   retiene?: boolean;
@@ -100,7 +108,7 @@ export interface LineaArancel {
     cifras: string | null;
     fila?: string | null;
     especial?: string | null;
-    conmutador?: { id: string; opcion: string; porDefecto: boolean } | null;
+    conmutadores: { id: string; opcion: string; porDefecto: boolean }[];
   };
   calculado: boolean;
 }
@@ -181,7 +189,7 @@ function calcularConcepto(cat: CatalogoArancel, fecha: string, c: ConceptoMinuta
     imp -= red;
     desglose.push(`reducción del ${c.reduccionPct} %: −${eur(red, 6)}`);
   }
-  if (apartado.rebaja && version.rebajaPct) {
+  if (apartado.rebaja && version.rebajaPct && !c.sinRebaja) {
     const reb = pct(imp, version.rebajaPct);
     imp -= reb;
     desglose.push(`rebaja del ${version.rebajaPct} %${version.fundamentoRebaja ? ` (${version.fundamentoRebaja})` : ''}: −${eur(reb, 6)}`);
@@ -338,14 +346,16 @@ export function calcularMinuta(cat: CatalogoArancel, encargo: EncargoMinuta): Mi
   internas = aplicarEspeciales(cat, encargo, internas, avisos);
 
   // Descuento: el pedido, cortado al máximo de cada régimen.
-  const pedido = Math.max(0, encargo.descuentoPct ?? 0);
+  const ambito = encargo.descuentoAmbito ?? 'TODOS';
+  const pedido = ambito === 'NINGUNO' ? 0 : Math.max(0, encargo.descuentoPct ?? 0);
   const lineas: LineaArancel[] = [];
   const brutos: Micro[] = [];
   const netos: Micro[] = [];
   const avisosDescuento = new Set<string>();
   for (const i of internas) {
     const maxLegal = i.version?.descuentoMaximoPct;
-    let d = i.admiteDescuento ? pedido : 0;
+    const enAmbito = ambito !== 'SOLO_N2' || (i.c.escala ?? i.c.apartado) === '2';
+    let d = i.admiteDescuento && enAmbito ? pedido : 0;
     if (maxLegal != null && d > maxLegal) {
       avisosDescuento.add(`El descuento del ${pedido} % supera el máximo del ${maxLegal} %${i.version?.fundamentoDescuento ? ` (${i.version.fundamentoDescuento})` : ''}: se aplica el ${maxLegal} %.`);
       d = maxLegal;
@@ -367,7 +377,7 @@ export function calcularMinuta(cat: CatalogoArancel, encargo: EncargoMinuta): Mi
       importe: euros(neto),
       desglose: i.desglose,
       fundamento: i.fundamento,
-      traza: { cifras: i.version?.id ?? null, fila: i.c.fila ?? null, especial: i.c.especial ?? null, conmutador: i.c.conmutador ?? null },
+      traza: { cifras: i.version?.id ?? null, fila: i.c.fila ?? null, especial: i.c.especial ?? null, conmutadores: i.c.conmutadores ?? [] },
       calculado: i.calculado,
     });
   }

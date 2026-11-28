@@ -128,6 +128,8 @@ export interface FoliosFila {
   matrizGratisHasta?: number | null;
   /** Folios de copia que se cobran como máximo (cancelación: «sin que se devengue … a partir del quinto folio … de copia»). */
   copiaCobraHasta?: number | null;
+  /** Copias autorizadas que el acto ya incluye y no devengan el número 4 (Ley 8/2012 en 1216 y 1217: una; Nº 131). */
+  copiasAbsorbidas?: number | null;
 }
 
 /** El criterio de un acto (o familia de actos): `arancel_actos.md`. */
@@ -204,6 +206,8 @@ export interface Efecto {
   conceptos?: ConceptoFila[];
   /** Usar otra escala del mismo régimen (pólizas: Decreto de 1950 o escalado). */
   escala?: string;
+  /** No aplicar la rebaja de la versión (Javier, Nº 121: la notaría puede desactivar el 5 %, con aviso). */
+  sinRebaja?: boolean;
 }
 
 export interface Conmutador {
@@ -438,7 +442,7 @@ export function validarCatalogo(cat: CatalogoArancel): string[] {
     for (const o of c.opciones) {
       const e = o.efecto ?? {};
       const claveEf = Object.keys(e);
-      const permitidas = ['apartado', 'reduccionPct', 'basePct', 'noCobrar', 'especial', 'conceptos', 'escala'];
+      const permitidas = ['apartado', 'reduccionPct', 'basePct', 'noCobrar', 'especial', 'conceptos', 'escala', 'sinRebaja'];
       for (const k of claveEf) if (!permitidas.includes(k)) errores.push(`conmutador ${c.id} · ${o.codigo}: efecto «${k}» desconocido`);
       if (e.apartado && !todas.has(e.apartado)) errores.push(`conmutador ${c.id} · ${o.codigo}: apartado «${e.apartado}» no existe`);
       if (e.escala && !todas.has(e.escala) && ![...todas].some((k) => k.startsWith(`${e.escala}.`))) errores.push(`conmutador ${c.id} · ${o.codigo}: escala «${e.escala}» no existe`);

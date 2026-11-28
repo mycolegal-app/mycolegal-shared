@@ -127,6 +127,7 @@ export const CATALOGO_BOE: CatalogoArancel = {
           },
           fundamento: 'Escalado colegial (descuento sobre un arancel de máximos)',
         },
+        'P.MINIMO': { nombre: 'Intervención sin cuantía', regla: { tipo: 'fijo', importe: 12.020242 }, fundamento: 'RD 1251/1997, DA única 1.1.º' },
         'P.DESPLAZAMIENTO': { nombre: 'Desplazamiento', regla: { tipo: 'fijo', importe: 24.040484 }, fundamento: 'RD 1251/1997, DA única 1.2.º' },
       },
     },
@@ -148,6 +149,8 @@ export const CATALOGO_BOE: CatalogoArancel = {
     { id: 'SIN_DERECHOS', actos: ['1650'], conceptos: [{ apartado: 'sin-derechos', concepto: 'Sin derechos' }], fundamento: 'prueba' },
     { id: 'SL_TELEMATICA', actos: ['0901'], conceptos: [{ apartado: '2', concepto: 'Constitución de SL', base: 'capital' }], especial: 'SL_TELEMATICA', fundamento: 'prueba' },
     { id: 'MORATORIA', actos: ['1231'], conceptos: [{ apartado: '2', concepto: 'Moratoria', base: 'capital' }], especial: 'MORATORIA_PRUEBA', fundamento: 'prueba' },
+    { id: 'CANCELACION_L8_2012', actos: ['1216'], conceptos: [{ apartado: '1.1.f', concepto: 'Cancelación' }], folios: { copiasAbsorbidas: 1 }, fundamento: 'prueba' },
+    { id: 'POLIZA_RECTIFICACION', actos: ['1717'], regimen: 'POLIZAS', conceptos: [{ apartado: 'P.MINIMO', concepto: 'Rectificación de póliza' }], fundamento: 'prueba' },
     {
       id: 'POLIZA_PRESTAMO',
       actos: ['1701'],
@@ -187,8 +190,16 @@ export const CATALOGO_BOE: CatalogoArancel = {
         { codigo: 'ESCALADO', etiqueta: 'Escalado del despacho', efecto: { escala: 'PB' } },
       ],
       porDefecto: 'ESCALADO',
-      provisional: true,
-      preguntaPendiente: 'Nº 122',
+    },
+    {
+      id: 'REBAJA_N2',
+      pregunta: '¿Se aplica la rebaja del 5 % del número 2?',
+      ambito: { apartado: '2' },
+      opciones: [
+        { codigo: 'SI', etiqueta: 'Sí', efecto: {} },
+        { codigo: 'NO', etiqueta: 'No', efecto: { sinRebaja: true }, aviso: 'El RDL 8/2010 la impone; desactivarla es responsabilidad del notario.' },
+      ],
+      porDefecto: 'SI',
     },
   ],
 };

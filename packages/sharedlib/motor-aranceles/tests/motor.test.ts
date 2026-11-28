@@ -154,9 +154,42 @@ describe('especiales y conmutadores', () => {
     const def = del('0501', { bases: { precio: 100000 }, carasElectronicas: 4 });
     const md = calcularMinuta(CAT, { fecha: F, conceptos: def.conceptos });
     expect(md.lineas[1].importe).toBe(12.020244);
-    expect(def.conmutadores).toEqual([{ id: 'FOLIO_ELECTRONICO', opcion: 'N7', porDefecto: true }]);
+    expect(def.conmutadores).toContainEqual({ id: 'FOLIO_ELECTRONICO', opcion: 'N7', porDefecto: true });
     const cero = del('0501', { bases: { precio: 100000 }, carasElectronicas: 4 }, { conmutadores: { FOLIO_ELECTRONICO: 'CERO' } });
     expect(calcularMinuta(CAT, { fecha: F, conceptos: cero.conceptos }).lineas[1].importe).toBe(0);
+  });
+});
+
+describe('respuestas de Javier (Nº 121, 125, 126, 131)', () => {
+  it('121: la notaría puede desactivar la rebaja del 5 %, con aviso; un concepto lleva varios conmutadores', () => {
+    const si = del('0501', { bases: { precio: 100000 }, carasElectronicas: 2 });
+    expect(calcularMinuta(CAT, { fecha: F, conceptos: si.conceptos }).lineas[0].importe).toBe(269.143275);
+    const no = del('0501', { bases: { precio: 100000 } }, { conmutadores: { REBAJA_N2: 'NO' } });
+    expect(calcularMinuta(CAT, { fecha: F, conceptos: no.conceptos }).lineas[0].importe).toBe(283.308711);
+    expect(no.avisos.join(' ')).toMatch(/responsabilidad del notario/);
+    expect(no.conceptos[0].conmutadores).toEqual([{ id: 'REBAJA_N2', opcion: 'NO', porDefecto: false }]);
+  });
+  it('125: el descuento sólo sobre el número 2, o ninguno', () => {
+    const cs: ConceptoMinuta[] = [
+      { apartado: '2', concepto: 'c', base: 100000 },
+      { apartado: '4.1', concepto: 'copia', unidades: 10 },
+    ];
+    const solo = minuta(cs, { descuentoPct: 10, descuentoAmbito: 'SOLO_N2' });
+    expect(solo.lineas[0].descuento).toBeGreaterThan(0);
+    expect(solo.lineas[1].descuento).toBe(0);
+    const nada = minuta(cs, { descuentoPct: 10, descuentoAmbito: 'NINGUNO' });
+    expect(nada.lineas.every((l) => l.descuento === 0)).toBe(true);
+  });
+  it('126: una póliza sin cuantía va por su apartado fijo', () => {
+    const e = del('1717', { poliza: { importe: 0, partes: 2 } });
+    expect(calcularMinuta(CAT, { fecha: F, conceptos: e.conceptos }).lineas[0].importe).toBe(12.020242);
+  });
+  it('131: el acto incluye una copia autorizada; la segunda se cobra', () => {
+    const una = del('1216', { copias: [{ tipo: 'autorizada', folios: 3 }] });
+    expect(calcularMinuta(CAT, { fecha: F, conceptos: una.conceptos }).lineas[1].importe).toBe(0);
+    const dos = del('1216', { copias: [{ tipo: 'autorizada', folios: 3, veces: 2 }] });
+    const m = calcularMinuta(CAT, { fecha: F, conceptos: dos.conceptos });
+    expect(m.lineas.map((l) => l.importe)).toEqual([30.050605, 0, 9.015183]);
   });
 });
 
@@ -200,7 +233,7 @@ describe('minuta: descuento, bloques, impuesto y retención', () => {
     const e = del('0501', { bases: { precio: 100000 } });
     const m = calcularMinuta(CAT, { fecha: F, conceptos: e.conceptos });
     expect(m.catalogoVersion).toBe('prueba');
-    expect(m.lineas[0].traza).toEqual({ cifras: 'RD-1612-2011', fila: 'COMPRAVENTA', especial: null, conmutador: null });
+    expect(m.lineas[0].traza).toEqual({ cifras: 'RD-1612-2011', fila: 'COMPRAVENTA', especial: null, conmutadores: [{ id: 'REBAJA_N2', opcion: 'SI', porDefecto: true }] });
   });
 });
 
@@ -216,7 +249,6 @@ describe('pólizas', () => {
   it('escalado del despacho por defecto (provisional, Nº 122) y Decreto puro por parte', () => {
     const e = del('1701', hechosPoliza());
     expect(e.conmutadores[0]).toEqual({ id: 'POLIZAS_ESCALA', opcion: 'ESCALADO', porDefecto: true });
-    expect(e.avisos.join(' ')).toMatch(/Nº 122/);
     expect(calcularMinuta(CAT, { fecha: F, conceptos: e.conceptos }).lineas[0].importe).toBe(390.15182);
     const d = del('1701', hechosPoliza(), { conmutadores: { POLIZAS_ESCALA: 'DECRETO' } });
     expect(calcularMinuta(CAT, { fecha: F, conceptos: d.conceptos }).lineas[0].importe).toBe(450);

@@ -1,5 +1,14 @@
 # mycolegal-sharedlib — Changelog
 
+## (sin publicar) — motor-aranceles: respuestas de Javier Nº 121, 125, 126 y 131 (2026-11-28)
+
+- `Efecto.sinRebaja` (Nº 121): un conmutador puede quitar la rebaja del 5 %; el `aviso` de la opción elegida sale en
+  los avisos de la minuta.
+- `EncargoMinuta.descuentoAmbito` y `Politica.descuentoAmbito` (Nº 125): TODOS, SOLO_N2 o NINGUNO.
+- Pólizas (Nº 126): un apartado POLIZAS que no es escala (P.MINIMO) pasa tal cual.
+- `FoliosFila.copiasAbsorbidas` (Nº 131): las primeras N copias autorizadas no devengan.
+- Un concepto guarda TODOS los conmutadores que lo decidieron (`conmutadores[]`, también en la traza).
+
 ## (sin publicar) — motor-aranceles: el motor único de minutación (2026-11-28)
 
 `motor-aranceles` (nuevo, `@mycolegal-app/sharedlib/motor-aranceles`): F8.2 del plan de FacturaE. Un solo cálculo del
