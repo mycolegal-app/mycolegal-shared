@@ -160,11 +160,11 @@ function calcularConcepto(cat: CatalogoArancel, fecha: string, c: ConceptoMinuta
   const version = cifrasVigentes(cat, regimen, fecha);
   const vacio = (motivo: string): Interna => {
     avisos.push(`${c.concepto} (${c.apartado}): ${motivo}`);
-    return { c, version, bruto: 0n, minimoTrasDescuento: null, admiteDescuento: false, desglose: [], fundamento: c.fundamento ?? '', calculado: false };
+    return { c, version, bruto: BigInt(0), minimoTrasDescuento: null, admiteDescuento: false, desglose: [], fundamento: c.fundamento ?? '', calculado: false };
   };
   if (!version) return vacio(`no hay cifras del régimen ${regimen} para el ${fecha}`);
   if (c.noCobrar) {
-    return { c, version, bruto: 0n, minimoTrasDescuento: null, admiteDescuento: false, desglose: ['no se cobra'], fundamento: c.fundamento ?? '', calculado: true };
+    return { c, version, bruto: BigInt(0), minimoTrasDescuento: null, admiteDescuento: false, desglose: ['no se cobra'], fundamento: c.fundamento ?? '', calculado: true };
   }
   const apartado = version.apartados[c.apartado];
   const reglaDe = version.apartados[c.escala ?? c.apartado];
@@ -179,7 +179,7 @@ function calcularConcepto(cat: CatalogoArancel, fecha: string, c: ConceptoMinuta
   const r = aplicarRegla(reglaDe.regla, { base: baseAplicada, unidades: c.unidades, importePactado: c.importePactado }, (id) => version.apartados[id]?.regla);
   for (const a of r.avisos) avisos.push(`${c.concepto} (${c.apartado}): ${a}`);
   if (!r.calculado) {
-    return { c, version, bruto: 0n, minimoTrasDescuento: null, admiteDescuento: false, desglose: r.desglose, fundamento: apartado.fundamento, calculado: false };
+    return { c, version, bruto: BigInt(0), minimoTrasDescuento: null, admiteDescuento: false, desglose: r.desglose, fundamento: apartado.fundamento, calculado: false };
   }
   desglose.push(...r.desglose);
   let imp = r.importe;
@@ -204,7 +204,7 @@ function calcularConcepto(cat: CatalogoArancel, fecha: string, c: ConceptoMinuta
   }
   if (c.restar) {
     const antes = imp;
-    imp = max(0n, imp - micro(c.restar));
+    imp = max(BigInt(0), imp - micro(c.restar));
     desglose.push(`menos ${eur(micro(c.restar), 6)}: ${eur(imp, 6)}`);
     if (antes < micro(c.restar)) avisos.push(`${c.concepto}: lo que queda tras restar ${eur(micro(c.restar))} sería negativo; se deja en 0 €.`);
   }
@@ -271,7 +271,7 @@ function aplicarEspeciales(cat: CatalogoArancel, encargo: EncargoMinuta, interna
         continue;
       }
       if (absorbe.length && absorbido(i.c.apartado, absorbe)) {
-        i.bruto = 0n;
+        i.bruto = BigInt(0);
         i.minimoTrasDescuento = null;
         i.desglose.push(`incluido en «${e.nombre}» (por todos los conceptos)`);
         i.c = { ...i.c, especial: e.id };
@@ -304,17 +304,17 @@ function aplicarEspeciales(cat: CatalogoArancel, encargo: EncargoMinuta, interna
     if (e.minimoTotal != null || e.maximoTotal != null) {
       // «Por todos los conceptos»: el tope es de la suma del grupo. Se ajusta con una línea, sin tocar las demás.
       const total = suma(salida.filter(delGrupo).map((i) => i.bruto));
-      let ajuste = 0n;
+      let ajuste = BigInt(0);
       if (e.maximoTotal != null && total > micro(e.maximoTotal)) ajuste = micro(e.maximoTotal) - total;
       if (e.minimoTotal != null && total < micro(e.minimoTotal)) ajuste = micro(e.minimoTotal) - total;
-      if (ajuste !== 0n) {
+      if (ajuste !== BigInt(0)) {
         salida.push({
-          c: { apartado: `${e.id}.ajuste`, concepto: `${e.nombre}: ${ajuste < 0n ? 'máximo' : 'mínimo'} por todos los conceptos`, grupo: ea.grupo, especial: e.id },
+          c: { apartado: `${e.id}.ajuste`, concepto: `${e.nombre}: ${ajuste < BigInt(0) ? 'máximo' : 'mínimo'} por todos los conceptos`, grupo: ea.grupo, especial: e.id },
           version: cifrasVigentes(cat, 'NOTARIOS', encargo.fecha),
           bruto: ajuste,
           minimoTrasDescuento: null,
           admiteDescuento: true,
-          desglose: [`la suma de ${eur(total, 6)} se lleva al ${ajuste < 0n ? 'máximo' : 'mínimo'} de ${eur(total + ajuste, 6)}: ${ajuste < 0n ? '' : '+'}${eur(ajuste, 6)}`],
+          desglose: [`la suma de ${eur(total, 6)} se lleva al ${ajuste < BigInt(0) ? 'máximo' : 'mínimo'} de ${eur(total + ajuste, 6)}: ${ajuste < BigInt(0) ? '' : '+'}${eur(ajuste, 6)}`],
           fundamento: e.fundamento,
           calculado: true,
         });
@@ -419,7 +419,7 @@ export function calcularMinuta(cat: CatalogoArancel, encargo: EncargoMinuta): Mi
   const region = encargo.regionFiscal ?? 'COMUN';
   const baseImponible = arancel + costes3Iva;
   let impuesto: Minuta['impuesto'] = null;
-  let impuestoM = 0n;
+  let impuestoM = BigInt(0);
   if (!encargo.sinImpuesto) {
     const def = fiscal?.impuestos?.[region];
     if (def) {
@@ -430,7 +430,7 @@ export function calcularMinuta(cat: CatalogoArancel, encargo: EncargoMinuta): Mi
     }
   }
   let retencion: Minuta['retencion'] = null;
-  let retM = 0n;
+  let retM = BigInt(0);
   if (encargo.retiene) {
     const p = encargo.retencionPct ?? fiscal?.retencionPct;
     if (p != null) {

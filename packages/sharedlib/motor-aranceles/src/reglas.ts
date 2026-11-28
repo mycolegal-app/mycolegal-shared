@@ -29,13 +29,13 @@ export type BuscarRegla = (apartado: string) => Regla | undefined;
 
 /** Aplica `regla` a la medida. No aplica reducciones, rebajas, mínimos ni descuentos: eso va en `minuta.ts`. */
 export function aplicarRegla(regla: Regla, m: Medida, buscar: BuscarRegla, profundidad = 0): Resultado {
-  if (profundidad > 8) return { importe: 0n, desglose: [], avisos: ['Derivación demasiado profunda'], calculado: false };
+  if (profundidad > 8) return { importe: BigInt(0), desglose: [], avisos: ['Derivación demasiado profunda'], calculado: false };
   switch (regla.tipo) {
     case 'fijo':
       return { importe: micro(regla.importe), desglose: [`importe fijo: ${eur(micro(regla.importe), 6)}`], avisos: [], calculado: true };
 
     case 'sinDerechos':
-      return { importe: 0n, desglose: ['sin derechos'], avisos: [], calculado: true };
+      return { importe: BigInt(0), desglose: ['sin derechos'], avisos: [], calculado: true };
 
     case 'porUnidad': {
       const n = m.unidades ?? 1;
@@ -44,9 +44,9 @@ export function aplicarRegla(regla: Regla, m: Medida, buscar: BuscarRegla, profu
       const gratis = regla.gratis ?? 0;
       const devengan = Math.max(0, unidades - gratis);
       if (devengan === 0)
-        return { importe: 0n, desglose: [`${unidades} ${regla.unidad}(s): ninguna devenga (las ${gratis} primeras no)`], avisos: [], calculado: true };
+        return { importe: BigInt(0), desglose: [`${unidades} ${regla.unidad}(s): ninguna devenga (las ${gratis} primeras no)`], avisos: [], calculado: true };
       const base = micro(regla.importe);
-      let total = 0n;
+      let total = BigInt(0);
       const partes: string[] = [];
       // Unidad i (1-based entre todas, incluidas las gratis): importe según su escalón; la primera que devenga, `primera`.
       let desde = gratis + 1;
@@ -139,7 +139,7 @@ export function aplicarRegla(regla: Regla, m: Medida, buscar: BuscarRegla, profu
         // «por cada 601,01 euros de exceso o fracción»
         const exceso = micro(m.base) - micro(ultimo.hasta);
         const cada = micro(regla.exceso.cada);
-        const n = Number((exceso + cada - 1n) / cada);
+        const n = Number((exceso + cada - BigInt(1)) / cada);
         const imp = veces(micro(regla.exceso.importe), n);
         total += imp;
         desglose.push(`${n} × ${eur(micro(regla.exceso.importe), 6)} por cada ${num(regla.exceso.cada)} € de exceso o fracción: ${eur(imp, 6)}`);
@@ -158,7 +158,7 @@ export function aplicarRegla(regla: Regla, m: Medida, buscar: BuscarRegla, profu
         desglose.push(`× ${num(regla.factor)}: ${eur(imp, 6)}`);
       }
       if (regla.reduccionPct) {
-        imp = max(0n, imp - pct(imp, regla.reduccionPct));
+        imp = max(BigInt(0), imp - pct(imp, regla.reduccionPct));
         desglose.push(`reducción del ${num(regla.reduccionPct)} %: ${eur(imp, 6)}`);
       }
       return { importe: imp, desglose, avisos: r.avisos, calculado: r.calculado };
@@ -167,5 +167,5 @@ export function aplicarRegla(regla: Regla, m: Medida, buscar: BuscarRegla, profu
 }
 
 function falta(motivo: string): Resultado {
-  return { importe: 0n, desglose: [], avisos: [motivo], calculado: false };
+  return { importe: BigInt(0), desglose: [], avisos: [motivo], calculado: false };
 }

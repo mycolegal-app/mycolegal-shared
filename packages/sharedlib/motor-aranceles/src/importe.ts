@@ -10,7 +10,7 @@
 /** Importe en millonésimas de euro. */
 export type Micro = bigint;
 
-const ESCALA = 1_000_000n;
+const ESCALA = BigInt(1000000);
 
 /** Un número decimal exacto como fracción n/10^k, leído de su representación en texto. */
 interface Fraccion {
@@ -23,8 +23,8 @@ function fraccion(valor: number | string): Fraccion {
   const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(s);
   if (!m) throw new Error(`Cantidad no válida: ${valor}`);
   const dec = m[3] ?? '';
-  const n = BigInt(m[2] + dec) * (m[1] === '-' ? -1n : 1n);
-  return { n, d: 10n ** BigInt(dec.length) };
+  const n = BigInt(m[2] + dec) * (m[1] === '-' ? -BigInt(1) : BigInt(1));
+  return { n, d: BigInt(10) ** BigInt(dec.length) };
 }
 
 function numeroATexto(v: number): string {
@@ -37,13 +37,13 @@ function numeroATexto(v: number): string {
 
 /** División entera con redondeo al alza desde 5 (simétrico para los negativos). */
 function dividir(n: bigint, d: bigint): bigint {
-  if (d < 0n) {
+  if (d < BigInt(0)) {
     n = -n;
     d = -d;
   }
-  const neg = n < 0n;
+  const neg = n < BigInt(0);
   const a = neg ? -n : n;
-  const q = (a * 2n + d) / (2n * d);
+  const q = (a * BigInt(2) + d) / (BigInt(2) * d);
   return neg ? -q : q;
 }
 
@@ -68,23 +68,23 @@ export function veces(importe: Micro, n: number): Micro {
 /** Porcentaje de un importe: pct(1000, 25) = 250. */
 export function pct(importe: Micro, porcentaje: number): Micro {
   const f = fraccion(porcentaje);
-  return dividir(importe * f.n, f.d * 100n);
+  return dividir(importe * f.n, f.d * BigInt(100));
 }
 
 /** Por mil de un importe: porMil(base, 4.5). */
 export function porMil(importe: Micro, tipo: number): Micro {
   const f = fraccion(tipo);
-  return dividir(importe * f.n, f.d * 1000n);
+  return dividir(importe * f.n, f.d * BigInt(1000));
 }
 
 /** Redondeo al céntimo, al alza desde 5. Devuelve millonésimas (múltiplo de 10.000). */
 export function alCentimo(importe: Micro): Micro {
-  return dividir(importe, 10_000n) * 10_000n;
+  return dividir(importe, BigInt(10000)) * BigInt(10000);
 }
 
 export const max = (a: Micro, b: Micro): Micro => (a > b ? a : b);
 export const min = (a: Micro, b: Micro): Micro => (a < b ? a : b);
-export const suma = (xs: Micro[]): Micro => xs.reduce((a, b) => a + b, 0n);
+export const suma = (xs: Micro[]): Micro => xs.reduce((a, b) => a + b, BigInt(0));
 
 /** Millonésimas a euros como número, para mostrar o guardar (con seis decimales exactos). */
 export function euros(importe: Micro): number {
@@ -94,7 +94,7 @@ export function euros(importe: Micro): number {
 /** Millonésimas a texto con `decimales` (2 o 6), sin pérdida. */
 export function aTexto(importe: Micro, decimales: 2 | 6 = 6): string {
   const v = decimales === 2 ? alCentimo(importe) : importe;
-  const neg = v < 0n;
+  const neg = v < BigInt(0);
   const a = neg ? -v : v;
   const ent = a / ESCALA;
   const frac = (a % ESCALA).toString().padStart(6, '0').slice(0, decimales);
