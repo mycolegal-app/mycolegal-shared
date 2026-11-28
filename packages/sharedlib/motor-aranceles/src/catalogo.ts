@@ -426,7 +426,7 @@ export function validarCatalogo(cat: CatalogoArancel): string[] {
   const todas = new Set([...claves.values()].flatMap((s) => [...s]));
   for (const e of cat.especiales) {
     if (!e.fundamento) errores.push(`especial ${e.id}: sin fundamento`);
-    if (e.sobre && !todas.has(e.sobre)) errores.push(`especial ${e.id}: apartado «${e.sobre}» no existe`);
+    if (e.sobre && !todas.has(e.sobre) && ![...todas].some((k) => k.startsWith(`${e.sobre}.`))) errores.push(`especial ${e.id}: apartado «${e.sobre}» no existe`);
     if (!e.sobre && e.importeFijo == null) errores.push(`especial ${e.id}: ni «sobre» ni importe fijo`);
     if (e.reduccionPct != null && !pctValido(e.reduccionPct)) errores.push(`especial ${e.id}: reducción no válida`);
     if (e.minimo != null && e.maximo != null && e.minimo > e.maximo) errores.push(`especial ${e.id}: mínimo mayor que el máximo`);

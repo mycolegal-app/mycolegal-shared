@@ -47,6 +47,12 @@ describe('catálogo', () => {
   it('el de referencia es válido', () => {
     expect(validarCatalogo(CAT)).toEqual([]);
   });
+  it('un especial «sobre» un prefijo vale si casa con algún apartado', () => {
+    const c = structuredClone(CAT);
+    c.especiales.push({ id: 'MORATORIA_POLIZA', nombre: 'm', sobre: 'P', reduccionPct: 50, fundamento: 'x' });
+    c.especiales.push({ id: 'MALA', nombre: 'm', sobre: 'Q', reduccionPct: 50, fundamento: 'x' });
+    expect(validarCatalogo(c)).toEqual(['especial MALA: apartado «Q» no existe']);
+  });
   it('rechaza lo que el motor no sabe aplicar', () => {
     const malo = structuredClone(CAT);
     (malo.cifras[0].apartados['2'].regla as { tipo: string }).tipo = 'inventada';
