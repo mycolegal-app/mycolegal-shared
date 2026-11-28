@@ -273,11 +273,12 @@ export function conceptosDeCopia(
   if (cp.archivo && cp.fechaDocumento) {
     const version = cifrasVigentes(cat, 'NOTARIOS', fecha);
     const a43 = version?.apartados['4.3'];
-    if (masDeAnyos(cp.fechaDocumento, fecha, 5)) {
-      if (!a43) avisos.push(`${nombre}: el documento tiene más de cinco años y el 4.3 no está en el catálogo.`);
-      else {
+    if (!a43) avisos.push(`${nombre}: copia de archivo y el 4.3 no está en el catálogo; no se han aplicado dobles ni custodia.`);
+    else if (a43.masDeAnyos == null) avisos.push(`${nombre}: el 4.3 del catálogo no dice desde qué antigüedad se aplica; no se han aplicado dobles ni custodia.`);
+    else if (masDeAnyos(cp.fechaDocumento, fecha, a43.masDeAnyos)) {
+      {
         linea.factor = a43.factorDerechos ?? null;
-        linea.concepto = `${nombre} (derechos dobles, más de cinco años)`;
+        linea.concepto = `${nombre} (derechos dobles, más de ${a43.masDeAnyos} años)`;
         lineas.push(linea);
         lineas.push({ ...comun, apartado: '4.3', concepto: 'Custodia (por año o fracción de antigüedad)', unidades: anyosOFraccion(cp.fechaDocumento, fecha), veces: cp.veces ?? null } as ConceptoMinuta);
         return lineas;

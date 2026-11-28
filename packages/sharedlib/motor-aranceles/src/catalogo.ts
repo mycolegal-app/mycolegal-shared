@@ -74,6 +74,8 @@ export interface Apartado {
   porParte?: boolean;
   /** Multiplica los derechos del concepto al que acompaña (4.3: «se percibirán derechos dobles»). */
   factorDerechos?: number | null;
+  /** Antigüedad a partir de la cual se aplica, en años («más de cinco años»: 5). */
+  masDeAnyos?: number | null;
   provisional?: boolean;
   pregunta?: string | null;
 }

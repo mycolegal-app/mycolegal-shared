@@ -71,7 +71,7 @@ export const CATALOGO_BOE: CatalogoArancel = {
         '3.3': { nombre: 'Protesto fuera del término municipal', regla: { tipo: 'porUnidad', unidad: 'hora', importe: 6.010121 }, fundamento: 'Número 3.3' },
         '4.1': { nombre: 'Copia autorizada', regla: { tipo: 'porUnidad', unidad: 'folio', importe: 3.005061, escalones: [{ desde: 12, factor: 0.5 }] }, fundamento: 'Número 4.1' },
         '4.2': { nombre: 'Copia simple', regla: { tipo: 'porUnidad', unidad: 'folio', importe: 0.601012 }, fundamento: 'Número 4.2' },
-        '4.3': { nombre: 'Custodia de documentos de más de cinco años', regla: { tipo: 'porUnidad', unidad: 'anyo', importe: 0.601012 }, factorDerechos: 2, fundamento: 'Número 4.3' },
+        '4.3': { nombre: 'Custodia de documentos de más de cinco años', regla: { tipo: 'porUnidad', unidad: 'anyo', importe: 0.601012 }, factorDerechos: 2, masDeAnyos: 5, fundamento: 'Número 4.3' },
         '4.4': { nombre: 'Copias a instancia de la Administración', regla: { tipo: 'sinDerechos' }, fundamento: 'Número 4.4' },
         '5.1': { nombre: 'Testimonios en general', regla: { tipo: 'derivado', sobre: '4.1' }, fundamento: 'Número 5.1' },
         '5.2': { nombre: 'Legitimación de firmas', regla: { tipo: 'porUnidad', unidad: 'firma', importe: 3.005061, primera: 6.010121 }, fundamento: 'Número 5.2' },
