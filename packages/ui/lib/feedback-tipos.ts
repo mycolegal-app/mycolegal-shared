@@ -10,6 +10,8 @@ export const FEEDBACK_TIPOS = {
   REVISOR_INFORME: "revisor_informe",
   /** Consultor · descripción registral de una finca. */
   DESCRIPCION_FINCA: "descripcion_finca",
+  /** Redactor · cada escritura generada (entidadId = id de la tarea). */
+  ESCRITURA_GENERADA: "escritura_generada",
 } as const;
 
 export type FeedbackTipo = (typeof FEEDBACK_TIPOS)[keyof typeof FEEDBACK_TIPOS];
@@ -19,4 +21,5 @@ export const FEEDBACK_TIPO_ETIQUETA: Record<string, string> = {
   [FEEDBACK_TIPOS.APP]: "Valoración de la aplicación",
   [FEEDBACK_TIPOS.REVISOR_INFORME]: "Informe del Revisor",
   [FEEDBACK_TIPOS.DESCRIPCION_FINCA]: "Descripción de finca",
+  [FEEDBACK_TIPOS.ESCRITURA_GENERADA]: "Redactor · escritura generada",
 };
