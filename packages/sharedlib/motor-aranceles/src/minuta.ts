@@ -376,6 +376,7 @@ function lineaCoste(cat: CatalogoArancel, fecha: string, c: CosteMinuta, avisos:
   const def: Coste | undefined = c.codigo ? vigenteCoste(cat, c.codigo, fecha) : undefined;
   // Un coste propio del despacho (código que no está en el catálogo) con su precio es normal: no se avisa. Si no trae
   // importe, lo dice el aviso de «sin importe» de abajo.
+  if (def?.provisional) avisos.push(`Coste «${def.nombre}»: provisional (${def.pregunta ?? 'pendiente de confirmar'}).`);
   if (def?.clase === 'NO_REPERCUTIBLE') {
     avisos.push(`«${def.nombre}» no se puede repercutir al cliente (${def.fundamento}); no se ha incluido.`);
     return null;

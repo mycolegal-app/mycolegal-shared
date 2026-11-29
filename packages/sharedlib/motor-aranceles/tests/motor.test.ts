@@ -360,6 +360,12 @@ describe('reglas condicionales sobre los hechos del caso', () => {
     expect(nose.avisos.join(' ')).toMatch(/falta saber «¿Es vivienda\?»/);
     expect(nose.faltan).toContain('esVivienda');
   });
+  it('un coste provisional lo avisa la minuta que lo usa, con su pregunta', () => {
+    const cat = { ...CAT, costes: CAT.costes.map((c) => (c.codigo === 'SELLO' ? { ...c, provisional: true, pregunta: 'Nº 157' } : c)) };
+    const m = calcularMinuta(cat, { fecha: F, conceptos: [], costes: [{ codigo: 'SELLO' }] });
+    expect(m.avisos).toContain('Coste «' + cat.costes.find((c) => c.codigo === 'SELLO')!.nombre + '»: provisional (Nº 157).');
+    expect(validarCatalogo({ ...cat, costes: cat.costes.map((c) => (c.codigo === 'SELLO' ? { ...c, pregunta: null } : c)) })).toContain('coste SELLO: provisional sin pregunta');
+  });
   it('los pasos del cálculo salen como datos, con el importe tras cada paso (para el simulador)', () => {
     const si = del('0510', { bases: { valor: 200000 }, valores: { esVivienda: true } });
     const l = calcularMinuta(CAT, { fecha: F, conceptos: si.conceptos, descuentoPct: 10 }).lineas[0];

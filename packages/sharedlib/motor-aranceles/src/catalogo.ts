@@ -251,6 +251,10 @@ export interface Coste {
   importe?: number | null;
   vigenteDesde?: string | null;
   fundamento: string;
+  /** Importe o tratamiento pendiente de confirmar: la minuta que lo use lo avisa. */
+  provisional?: boolean;
+  /** Nº de PENDIENTES_JAVIER.xlsx que lo decide. */
+  pregunta?: string | null;
 }
 
 /** Lo que hace una opción de conmutador. Lista CERRADA. */
@@ -561,6 +565,7 @@ export function validarCatalogo(cat: CatalogoArancel): string[] {
     if (codCostes.has(c.codigo)) errores.push(`coste ${c.codigo}: repetido`);
     codCostes.add(c.codigo);
     if (!c.fundamento) errores.push(`coste ${c.codigo}: sin fundamento`);
+    if (c.provisional && !c.pregunta) errores.push(`coste ${c.codigo}: provisional sin pregunta`);
     if (c.clase === 'SUPLIDO' && (c.iva || c.retencion || c.bloque !== 2)) errores.push(`coste ${c.codigo}: un suplido va en el bloque 2, sin IVA ni retención`);
     if (c.bloque === 2 && c.clase !== 'SUPLIDO') errores.push(`coste ${c.codigo}: en el bloque 2 sólo van suplidos`);
     if (c.clase === 'NO_REPERCUTIBLE' && c.importe != null) errores.push(`coste ${c.codigo}: no repercutible con importe`);
