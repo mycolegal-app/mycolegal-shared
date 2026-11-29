@@ -358,6 +358,7 @@ describe('reglas condicionales sobre los hechos del caso', () => {
     const nose = del('0510', { bases: { valor: 200000 } });
     expect(nose.reglas[0]).toMatchObject({ resultado: 'FALTA_DATO', faltan: ['esVivienda'] });
     expect(nose.avisos.join(' ')).toMatch(/falta saber «¿Es vivienda\?»/);
+    expect(nose.faltan).toContain('esVivienda');
   });
   it('VPO: todas las condiciones → especial por todos los conceptos', () => {
     const e = del('0510', { bases: { valor: 120000 }, valores: { esVivienda: true, vpoPrimeraTransmision: true, m2Utiles: 85 } });
@@ -373,6 +374,8 @@ describe('reglas condicionales sobre los hechos del caso', () => {
   it('concepto con condición y una base por cada elemento de una lista', () => {
     const e = del('0507', { valores: { adjudicaciones: [60000, 40000], conEstatutos: true } });
     expect(e.conceptos.map((c) => [c.apartado, c.base])).toEqual([['2', 60000], ['2', 40000], ['1.1.h', null]]);
+    const nose = del('0507', { valores: { adjudicaciones: [60000] } });
+    expect(nose.faltan).toEqual(['conEstatutos']);
     const sin = del('0507', { valores: { adjudicaciones: [60000], conEstatutos: false } });
     expect(sin.conceptos).toHaveLength(1);
   });

@@ -79,6 +79,8 @@ export interface ReglaEvaluada {
 
 export interface ExpansionActo {
   fila: FilaActo | null;
+  /** Hechos que faltan para decidir alguna regla o algún concepto con condición (nombres del catálogo). */
+  faltan: string[];
   /** Las reglas condicionales de la fila y su resultado. */
   reglas: ReglaEvaluada[];
   conceptos: ConceptoMinuta[];
@@ -134,12 +136,14 @@ function conceptoDeFila(
   grupo: string | undefined,
   avisos: string[],
   defs: Map<string, DefHecho> = new Map(),
+  faltanTodos: Set<string> = new Set(),
 ): ConceptoMinuta[] {
   if (cf.si) {
     const faltan = new Set<string>();
     const v = evaluar(cf.si, (n) => valorDe(h, n), faltan);
     if (v === false) return [];
     if (v === null) {
+      faltan.forEach((x) => faltanTodos.add(x));
       avisos.push(`${f.id}: falta saber ${preguntas(defs, faltan)}; sin ese dato no se incluye «${cf.concepto}».`);
       return [];
     }
@@ -204,7 +208,7 @@ export function conceptosDelActo(
   const conmutadores: ExpansionActo['conmutadores'] = [];
   const fila = filaDelActo(cat, args.codigo);
   if (!fila) {
-    return { fila: null, reglas: [], conceptos: [], especiales: [], conmutadores, avisos: [`El acto ${args.codigo} no tiene criterio de minutación en el catálogo.`] };
+    return { fila: null, faltan: [], reglas: [], conceptos: [], especiales: [], conmutadores, avisos: [`El acto ${args.codigo} no tiene criterio de minutación en el catálogo.`] };
   }
   if ((fila.regimen ?? 'NOTARIOS') === 'POLIZAS' && h.poliza) {
     // La base de una póliza es su importe, se llame como se llame el hecho en la fila («importe», «importePoliza»…).
@@ -236,6 +240,7 @@ export function conceptosDelActo(
 
   const defs = new Map((cat.hechos ?? []).map((d) => [d.nombre, d]));
   const reglasEvaluadas: ReglaEvaluada[] = [];
+  const faltanTodos = new Set<string>();
   let folios = fila.folios ?? null;
 
   // Reglas condicionales de la fila (hechos del caso): pueden cambiar los conceptos o el especial. Van antes que los
@@ -252,7 +257,10 @@ export function conceptosDelActo(
       resultado: v === true ? 'APLICADA' : v === false ? 'NO_APLICA' : 'FALTA_DATO',
       faltan: [...faltan],
     });
-    if (v === null) avisos.push(`${fila.id}: falta saber ${preguntas(defs, faltan)}; sin ese dato no se aplica «${r.descripcion}».`);
+    if (v === null) {
+      faltan.forEach((x) => faltanTodos.add(x));
+      avisos.push(`${fila.id}: falta saber ${preguntas(defs, faltan)}; sin ese dato no se aplica «${r.descripcion}».`);
+    }
     if (v !== true) continue;
     if (r.provisional) avisos.push(`Regla «${r.descripcion}» provisional (${r.pregunta ?? 'pendiente de confirmar'}).`);
     if (r.efecto.conceptos?.length) principales = r.efecto.conceptos;
@@ -263,7 +271,7 @@ export function conceptosDelActo(
 
   let conceptos: ConceptoMinuta[] = [];
   principales.forEach((cf, ix) => {
-    for (let c of conceptoDeFila(cf, fila, h, grupo, avisos, defs)) {
+    for (let c of conceptoDeFila(cf, fila, h, grupo, avisos, defs, faltanTodos)) {
       for (const { r, desc } of aplicables) {
         if (r.conceptos && !r.conceptos.includes(ix)) continue;
         const { conceptos: _c, especial: _e, folios: _f, ...resto } = r.efecto;
@@ -279,7 +287,7 @@ export function conceptosDelActo(
     else conceptos = conceptosDePoliza(cat, conceptos, h.poliza, args.fecha, conceptos[0]?.escala ?? null, avisos);
   }
   (fila.adicionales ?? []).forEach((cf, ix) => {
-    for (let c of conceptoDeFila(cf, fila, h, grupo, avisos, defs)) {
+    for (let c of conceptoDeFila(cf, fila, h, grupo, avisos, defs, faltanTodos)) {
       for (const { r, desc } of aplicables) {
         if (!r.adicionales?.includes(ix)) continue;
         const { conceptos: _c, especial: _e, folios: _f, ...resto } = r.efecto;
@@ -345,10 +353,11 @@ export function conceptosDelActo(
   // Conmutadores de ámbito por apartado o globales (folio electrónico…).
   conceptos = aplicarConmutadoresDeAmbito(cat, conceptos, politica, conmutadores, avisos);
 
-  const especiales: EspecialAplicado[] = especial ? [{ id: especial, grupo, hechos: h.hechosEspecial }] : [];
+  // Los suplementos del especial (garaje, trastero…) leen sus hechos de `hechosEspecial` o, si no, de los del caso.
+  const especiales: EspecialAplicado[] = especial ? [{ id: especial, grupo, hechos: { ...(h.valores ?? {}), ...(h.hechosEspecial ?? {}) } }] : [];
   for (const c of conceptos) if (c.regimen === regimen && !c.noCobrar && !hay(c.escala ?? c.apartado))
     avisos.push(`${c.concepto}: el apartado ${c.escala ?? c.apartado} no está en el catálogo.`);
-  return { fila, reglas: reglasEvaluadas, conceptos, especiales, conmutadores, avisos };
+  return { fila, faltan: [...faltanTodos], reglas: reglasEvaluadas, conceptos, especiales, conmutadores, avisos };
 }
 
 /** Las líneas de una copia (4.1/4.2, con los dobles y la custodia del 4.3, o sin derechos por el 4.4). */
