@@ -6,7 +6,7 @@
  * `sinCuantia`… y filas con `numero`). De él sólo saca lo que está ENTERO en los datos: los 1.1, el 2, el 4.2, el 5.2
  * y el 7. Lo demás (4.1 con su mitad desde el 12.º folio, 1.2 con sus franquicias…) no se inventa aquí: llega con la F8.1.
  */
-import type { Apartado, CatalogoArancel, Conmutador, Coste, Especial, FilaActo, Regimen, VersionCifras } from './catalogo';
+import type { Apartado, CatalogoArancel, Conmutador, Coste, DefHecho, Especial, FilaActo, Regimen, VersionCifras } from './catalogo';
 
 /** Lo que hay en una fila de `arancel_cifras_global`. */
 export interface FilaCifrasBD {
@@ -154,7 +154,14 @@ export function filaDesdeBD(f: FilaActoBD): FilaActo {
   };
 }
 
-function repartirReglas(filas: FilaReglaBD[]): { especiales: Especial[]; costes: Coste[]; conmutadores: Conmutador[] } {
+/** `arancelBases` (nombre y descripción) del catálogo anterior: son hechos de tipo IMPORTE. */
+function hechosDe(lista: unknown): DefHecho[] {
+  if (!Array.isArray(lista)) return [];
+  return lista.map((x) => ({ tipo: 'IMPORTE', ...(x as object) }) as DefHecho);
+}
+
+function repartirReglas(filas: FilaReglaBD[]): { especiales: Especial[]; costes: Coste[]; conmutadores: Conmutador[]; hechos: DefHecho[] } {
+  const hechos: DefHecho[] = [];
   const especiales: Especial[] = [];
   const costes: Coste[] = [];
   const conmutadores: Conmutador[] = [];
@@ -163,8 +170,9 @@ function repartirReglas(filas: FilaReglaBD[]): { especiales: Especial[]; costes:
     if (r.tipo === 'ESPECIAL') especiales.push({ ...(d as unknown as Especial), id: (d.id as string) ?? r.id });
     else if (r.tipo === 'COSTE') costes.push({ ...(d as unknown as Coste), codigo: (d.codigo as string) ?? r.id });
     else if (r.tipo === 'CONMUTADOR') conmutadores.push({ ...(d as unknown as Conmutador), id: (d.id as string) ?? r.id });
+    else if (r.tipo === 'HECHO' || r.tipo === 'BASE') hechos.push(...hechosDe([d]));
   }
-  return { especiales, costes, conmutadores };
+  return { especiales, costes, conmutadores, hechos };
 }
 
 /** El catálogo desde la BD. Lee siempre (una carga del catálogo surte efecto sin desplegar). `null` si no hay cifras. */
@@ -197,6 +205,7 @@ export function catalogoDesdeJson(json: unknown, version: string | null = null):
     especiales: (j.especiales as Especial[] | undefined) ?? [],
     costes: (j.costes as Coste[] | undefined) ?? [],
     conmutadores: (j.conmutadores as Conmutador[] | undefined) ?? [],
+    hechos: hechosDe(j.hechos ?? j.bases),
   };
 }
 

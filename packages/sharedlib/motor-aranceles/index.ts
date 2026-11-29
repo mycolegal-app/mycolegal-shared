@@ -15,5 +15,6 @@ export * from './src/actos';
 export * from './src/polizas';
 export * from './src/cargar';
 export { aplicarRegla, type Medida, type Resultado } from './src/reglas';
+export { evaluar, describir, pistasEnNotas, type ValorHecho, type Veredicto } from './src/condiciones';
 export { anyosOFraccion, anyosCumplidos, masDeAnyos } from './src/fechas';
 export { micro, euros, aTexto, formatoEur, alCentimo, type Micro } from './src/importe';

@@ -7,6 +7,8 @@ import { cifrasVigentes, filaDelActo } from './catalogo';
 import type { ConceptoMinuta, EspecialAplicado } from './minuta';
 import { anyosOFraccion, masDeAnyos } from './fechas';
 import { conceptosDePoliza, type HechosPoliza } from './polizas';
+import { evaluar, describir, type ValorHecho } from './condiciones';
+import type { Condicion, DefHecho, ReglaFila } from './catalogo';
 
 /** Lo que cada notaría decide (configuración de la org). */
 export interface Politica {
@@ -62,10 +64,23 @@ export interface Hechos {
   importePactado?: number | null;
   /** Póliza intervenida (fila de régimen POLIZAS). */
   poliza?: HechosPoliza | null;
+  /** Circunstancias del caso por nombre del hecho del catálogo: { esVivienda: true, m2Utiles: 85, adjudicaciones: [..] }. */
+  valores?: Record<string, ValorHecho>;
+}
+
+/** Qué ha pasado con cada regla condicional de la fila, para la traza y el simulador. */
+export interface ReglaEvaluada {
+  descripcion: string;
+  condicion: string;
+  fundamento: string;
+  resultado: 'APLICADA' | 'NO_APLICA' | 'FALTA_DATO';
+  faltan: string[];
 }
 
 export interface ExpansionActo {
   fila: FilaActo | null;
+  /** Las reglas condicionales de la fila y su resultado. */
+  reglas: ReglaEvaluada[];
   conceptos: ConceptoMinuta[];
   especiales: EspecialAplicado[];
   conmutadores: { id: string; opcion: string; porDefecto: boolean }[];
@@ -85,39 +100,66 @@ export function opcionDe(
 
 type Marca = { id: string; opcion: string; porDefecto: boolean };
 
-function aplicarEfecto(c: ConceptoMinuta, e: Efecto, marca: Marca): ConceptoMinuta {
-  const r: ConceptoMinuta = { ...c, conmutadores: [...(c.conmutadores ?? []), marca] };
+function aplicarEfecto(c: ConceptoMinuta, e: Efecto, marca: Marca | null, regla?: string): ConceptoMinuta {
+  const r: ConceptoMinuta = { ...c };
+  if (marca) r.conmutadores = [...(c.conmutadores ?? []), marca];
+  if (regla) r.reglas = [...(c.reglas ?? []), regla];
   if (e.noCobrar) r.noCobrar = true;
   if (e.apartado) r.apartado = e.apartado;
   if (e.reduccionPct != null) r.reduccionPct = e.reduccionPct;
   if (e.basePct != null) r.basePct = e.basePct;
   if (e.escala) r.escala = e.escala;
   if (e.sinRebaja) r.sinRebaja = true;
+  if (e.reduccionAdicionalPct) {
+    // Sobre lo que quede: (1 − r)(1 − a). 25 % y otro 25 % = 43,75 %.
+    const base = r.reduccionPct ?? 0;
+    r.reduccionPct = Math.round((100 - ((100 - base) * (100 - e.reduccionAdicionalPct)) / 100) * 1e6) / 1e6;
+  }
   return r;
 }
 
-function conceptoDeFila(cf: ConceptoFila, f: FilaActo, h: Hechos, grupo: string | undefined, avisos: string[]): ConceptoMinuta | null {
+/** Valor de un hecho del caso: circunstancias, bases o cantidades. */
+function valorDe(h: Hechos, nombre: string): ValorHecho {
+  return h.valores?.[nombre] ?? h.bases?.[nombre] ?? h.cantidades?.[nombre] ?? null;
+}
+
+function preguntas(defs: Map<string, DefHecho>, nombres: Iterable<string>): string {
+  return [...nombres].map((n) => `«${defs.get(n)?.pregunta ?? n}»`).join(', ');
+}
+
+function conceptoDeFila(
+  cf: ConceptoFila,
+  f: FilaActo,
+  h: Hechos,
+  grupo: string | undefined,
+  avisos: string[],
+  defs: Map<string, DefHecho> = new Map(),
+): ConceptoMinuta[] {
+  if (cf.si) {
+    const faltan = new Set<string>();
+    const v = evaluar(cf.si, (n) => valorDe(h, n), faltan);
+    if (v === false) return [];
+    if (v === null) {
+      avisos.push(`${f.id}: falta saber ${preguntas(defs, faltan)}; sin ese dato no se incluye «${cf.concepto}».`);
+      return [];
+    }
+  }
   if (cf.opcional) {
     const faltaBase = !!cf.base && h.bases?.[cf.base] == null;
     const faltaVeces = typeof cf.veces === 'string' && h.cantidades?.[cf.veces] == null;
-    if (faltaBase || faltaVeces) return null;
-  }
-  let base: number | null = null;
-  if (cf.base) {
-    const v = h.bases?.[cf.base];
-    if (v == null) avisos.push(`${f.id}: falta el hecho «${cf.base}» (base de «${cf.concepto}»).`);
-    else base = v;
+    const faltaLista = !!cf.porCada && !Array.isArray(valorDe(h, cf.porCada));
+    if (faltaBase || faltaVeces || faltaLista) return [];
   }
   let n: number | null = null;
   if (typeof cf.veces === 'number') n = cf.veces;
   else if (typeof cf.veces === 'string') {
-    const v = h.cantidades?.[cf.veces];
-    if (v == null) avisos.push(`${f.id}: falta el hecho «${cf.veces}» (veces de «${cf.concepto}»); se toma 1.`);
+    const v = h.cantidades?.[cf.veces] ?? valorDe(h, cf.veces);
+    if (typeof v !== 'number') avisos.push(`${f.id}: falta el hecho «${cf.veces}» (veces de «${cf.concepto}»); se toma 1.`);
     else n = v;
   }
-  return {
+  const uno = (base: number | null, sufijo = ''): ConceptoMinuta => ({
     apartado: cf.apartado,
-    concepto: cf.concepto,
+    concepto: `${cf.concepto}${sufijo}`,
     regimen: f.regimen ?? 'NOTARIOS',
     grupo,
     base,
@@ -130,7 +172,22 @@ function conceptoDeFila(cf: ConceptoFila, f: FilaActo, h: Hechos, grupo: string 
     importePactado: h.importePactado ?? null,
     fila: f.id,
     fundamento: f.fundamento,
-  };
+  });
+  if (cf.porCada) {
+    const lista = valorDe(h, cf.porCada);
+    if (!Array.isArray(lista) || !lista.length) {
+      avisos.push(`${f.id}: falta ${preguntas(defs, [cf.porCada])} (una base por cada uno en «${cf.concepto}»).`);
+      return [uno(null)];
+    }
+    return lista.map((b, i) => uno(b, lista.length > 1 ? ` (${i + 1} de ${lista.length})` : ''));
+  }
+  let base: number | null = null;
+  if (cf.base) {
+    const v = h.bases?.[cf.base] ?? valorDe(h, cf.base);
+    if (typeof v !== 'number') avisos.push(`${f.id}: falta el hecho «${cf.base}» (base de «${cf.concepto}»).`);
+    else base = v;
+  }
+  return [uno(base)];
 }
 
 /**
@@ -147,7 +204,7 @@ export function conceptosDelActo(
   const conmutadores: ExpansionActo['conmutadores'] = [];
   const fila = filaDelActo(cat, args.codigo);
   if (!fila) {
-    return { fila: null, conceptos: [], especiales: [], conmutadores, avisos: [`El acto ${args.codigo} no tiene criterio de minutación en el catálogo.`] };
+    return { fila: null, reglas: [], conceptos: [], especiales: [], conmutadores, avisos: [`El acto ${args.codigo} no tiene criterio de minutación en el catálogo.`] };
   }
   if ((fila.regimen ?? 'NOTARIOS') === 'POLIZAS' && h.poliza) {
     // La base de una póliza es su importe, se llame como se llame el hecho en la fila («importe», «importePoliza»…).
@@ -177,21 +234,58 @@ export function conceptosDelActo(
     if (Object.keys(resto).length) efectosConceptos.push({ e: resto, marca });
   }
 
-  let conceptos: ConceptoMinuta[] = [];
-  for (const cf of principales) {
-    let c = conceptoDeFila(cf, fila, h, grupo, avisos);
-    if (!c) continue;
-    for (const { e, marca } of efectosConceptos) c = aplicarEfecto(c, e, marca);
-    conceptos.push(c);
+  const defs = new Map((cat.hechos ?? []).map((d) => [d.nombre, d]));
+  const reglasEvaluadas: ReglaEvaluada[] = [];
+
+  // Reglas condicionales de la fila (hechos del caso): pueden cambiar los conceptos o el especial. Van antes que los
+  // conmutadores, para que una opción de la notaría (LCCI sin el 25 %…) prevalezca sobre la regla general.
+  const aplicables: { r: ReglaFila; desc: string }[] = [];
+  for (const r of fila.reglas ?? []) {
+    const faltan = new Set<string>();
+    const v = evaluar(r.si, (n) => valorDe(h, n), faltan);
+    const condicion = describir(r.si, defs);
+    reglasEvaluadas.push({
+      descripcion: r.descripcion,
+      condicion,
+      fundamento: r.fundamento,
+      resultado: v === true ? 'APLICADA' : v === false ? 'NO_APLICA' : 'FALTA_DATO',
+      faltan: [...faltan],
+    });
+    if (v === null) avisos.push(`${fila.id}: falta saber ${preguntas(defs, faltan)}; sin ese dato no se aplica «${r.descripcion}».`);
+    if (v !== true) continue;
+    if (r.provisional) avisos.push(`Regla «${r.descripcion}» provisional (${r.pregunta ?? 'pendiente de confirmar'}).`);
+    if (r.efecto.conceptos?.length) principales = r.efecto.conceptos;
+    if (r.efecto.especial) especial = r.efecto.especial;
+    aplicables.push({ r, desc: r.descripcion });
   }
+
+  let conceptos: ConceptoMinuta[] = [];
+  principales.forEach((cf, ix) => {
+    for (let c of conceptoDeFila(cf, fila, h, grupo, avisos, defs)) {
+      for (const { r, desc } of aplicables) {
+        if (r.conceptos && !r.conceptos.includes(ix)) continue;
+        const { conceptos: _c, especial: _e, ...resto } = r.efecto;
+        if (Object.keys(resto).length) c = aplicarEfecto(c, resto, null, desc);
+        else c = { ...c, reglas: [...(c.reglas ?? []), desc] };
+      }
+      for (const { e, marca } of efectosConceptos) c = aplicarEfecto(c, e, marca);
+      conceptos.push(c);
+    }
+  });
   if ((fila.regimen ?? 'NOTARIOS') === 'POLIZAS') {
     if (!h.poliza) avisos.push(`${fila.id}: es una póliza y faltan sus hechos (importe, plazo, partes).`);
     else conceptos = conceptosDePoliza(cat, conceptos, h.poliza, args.fecha, conceptos[0]?.escala ?? null, avisos);
   }
-  for (const cf of fila.adicionales ?? []) {
-    const c = conceptoDeFila(cf, fila, h, grupo, avisos);
-    if (c) conceptos.push(c);
-  }
+  (fila.adicionales ?? []).forEach((cf, ix) => {
+    for (let c of conceptoDeFila(cf, fila, h, grupo, avisos, defs)) {
+      for (const { r, desc } of aplicables) {
+        if (!r.adicionales?.includes(ix)) continue;
+        const { conceptos: _c, especial: _e, ...resto } = r.efecto;
+        c = aplicarEfecto(c, resto, null, desc);
+      }
+      conceptos.push(c);
+    }
+  });
 
   const version = cifrasVigentes(cat, fila.regimen ?? 'NOTARIOS', args.fecha);
   const hay = (ap: string) => !!version?.apartados[ap];
@@ -252,7 +346,7 @@ export function conceptosDelActo(
   const especiales: EspecialAplicado[] = especial ? [{ id: especial, grupo, hechos: h.hechosEspecial }] : [];
   for (const c of conceptos) if (c.regimen === regimen && !c.noCobrar && !hay(c.escala ?? c.apartado))
     avisos.push(`${c.concepto}: el apartado ${c.escala ?? c.apartado} no está en el catálogo.`);
-  return { fila, conceptos, especiales, conmutadores, avisos };
+  return { fila, reglas: reglasEvaluadas, conceptos, especiales, conmutadores, avisos };
 }
 
 /** Las líneas de una copia (4.1/4.2, con los dobles y la custodia del 4.3, o sin derechos por el 4.4). */
@@ -314,4 +408,25 @@ export function aplicarConmutadoresDeAmbito(
     salida = salida.map((x) => (afecta(x) ? aplicarEfecto(x, o.efecto, marca) : x));
   }
   return salida;
+}
+
+/** Los hechos que pide una fila (bases, veces, listas y los de sus condiciones), para preguntarlos. */
+export function hechosDeLaFila(cat: CatalogoArancel, fila: FilaActo): DefHecho[] {
+  const nombres = new Set<string>();
+  const deCond = (c: Condicion | null | undefined): void => {
+    if (!c) return;
+    if ('todas' in c) c.todas.forEach(deCond);
+    else if ('alguna' in c) c.alguna.forEach(deCond);
+    else if ('no' in c) deCond(c.no);
+    else nombres.add(c.hecho);
+  };
+  for (const c of [...fila.conceptos, ...(fila.adicionales ?? [])]) {
+    if (c.base) nombres.add(c.base);
+    if (typeof c.veces === 'string') nombres.add(c.veces);
+    if (c.porCada) nombres.add(c.porCada);
+    deCond(c.si);
+  }
+  for (const r of fila.reglas ?? []) deCond(r.si);
+  const defs = new Map((cat.hechos ?? []).map((d) => [d.nombre, d]));
+  return [...nombres].map((n) => defs.get(n) ?? { nombre: n, tipo: 'IMPORTE' as const, descripcion: n });
 }

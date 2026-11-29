@@ -132,7 +132,57 @@ export const CATALOGO_BOE: CatalogoArancel = {
       },
     },
   ],
+  hechos: [
+    { nombre: 'valor', tipo: 'IMPORTE', descripcion: 'Valor comprobado o precio' },
+    { nombre: 'capitalPendiente', tipo: 'IMPORTE', descripcion: 'Capital pendiente asumido' },
+    { nombre: 'esVivienda', tipo: 'SI_NO', pregunta: '¿Es vivienda?', descripcion: 'Es vivienda y se destina a vivienda' },
+    { nombre: 'vpoPrimeraTransmision', tipo: 'SI_NO', pregunta: '¿VPO de primera transmisión?', descripcion: 'Vivienda protegida, primera transmisión' },
+    { nombre: 'm2Utiles', tipo: 'NUMERO', pregunta: 'm² útiles', descripcion: 'Superficie útil' },
+    { nombre: 'pagaComprador', tipo: 'SI_NO', pregunta: '¿Paga los derechos el comprador?', descripcion: 'Obligado al pago' },
+    { nombre: 'adjudicaciones', tipo: 'LISTA_IMPORTES', pregunta: 'Lo que se adjudica a cada interesado', descripcion: 'Una base por interesado' },
+    { nombre: 'precio', tipo: 'IMPORTE', descripcion: 'Precio' },
+    { nombre: 'responsabilidad', tipo: 'IMPORTE', descripcion: 'Responsabilidad hipotecaria' },
+    { nombre: 'capital', tipo: 'IMPORTE', descripcion: 'Capital' },
+    { nombre: 'ampliacion', tipo: 'IMPORTE', descripcion: 'Ampliación' },
+    { nombre: 'importe', tipo: 'IMPORTE', descripcion: 'Importe de la póliza' },
+    { nombre: 'otorgantes', tipo: 'NUMERO', pregunta: 'Otorgantes', descripcion: 'Número de otorgantes' },
+    { nombre: 'conEstatutos', tipo: 'SI_NO', pregunta: '¿Incluye estatutos?', descripcion: 'Estatutos en la misma escritura' },
+  ],
   actos: [
+    {
+      id: 'COMPRAVENTA_PRUEBA',
+      actos: ['0510'],
+      conceptos: [{ apartado: '2', concepto: 'Compraventa', base: 'valor' }],
+      adicionales: [{ apartado: '2', concepto: 'Subrogación del comprador', base: 'capitalPendiente', reduccionPct: 25, opcional: true }],
+      reglas: [
+        { si: { hecho: 'esVivienda', igual: true }, efecto: { reduccionPct: 25 }, conceptos: [0], descripcion: 'Vivienda: reducción del 25 %', fundamento: 'RDL 6/1999, art. 2.Uno' },
+        {
+          si: { todas: [{ hecho: 'esVivienda', igual: true }, { hecho: 'vpoPrimeraTransmision', igual: true }, { hecho: 'm2Utiles', menorIgual: 90 }] },
+          efecto: { especial: 'VPO_90M2_PRUEBA' },
+          descripcion: 'VPO de hasta 90 m²: por todos los conceptos',
+          fundamento: 'prueba',
+        },
+        {
+          si: { todas: [{ hecho: 'esVivienda', igual: true }, { hecho: 'pagaComprador', igual: true }] },
+          efecto: { reduccionAdicionalPct: 25 },
+          conceptos: [],
+          adicionales: [0],
+          descripcion: 'Subrogación, vivienda y paga el comprador: otro 25 %',
+          fundamento: 'prueba',
+        },
+      ],
+      conmutadores: ['SIN_25_PRUEBA'],
+      fundamento: 'prueba',
+    },
+    {
+      id: 'CONDOMINIO_PRUEBA',
+      actos: ['0507'],
+      conceptos: [
+        { apartado: '2', concepto: 'Adjudicación', porCada: 'adjudicaciones' },
+        { apartado: '1.1.h', concepto: 'Estatutos', si: { hecho: 'conEstatutos', igual: true } },
+      ],
+      fundamento: 'prueba',
+    },
     { id: 'COMPRAVENTA', actos: ['0501'], conceptos: [{ apartado: '2', concepto: 'Compraventa', base: 'precio' }], fundamento: 'prueba' },
     {
       id: 'PRESTAMO_HIPOTECARIO',
@@ -171,6 +221,7 @@ export const CATALOGO_BOE: CatalogoArancel = {
     },
   ],
   especiales: [
+    { id: 'VPO_90M2_PRUEBA', nombre: 'VPO hasta 90 m² (prueba)', importeFijo: 60.047119, absorbe: ['*'], fundamento: 'prueba' },
     { id: 'SL_TELEMATICA', nombre: 'SL por vía telemática, por todos los conceptos', importeFijo: 150, absorbe: ['*'], fundamento: 'Número 1.1.g' },
     { id: 'DANA_PRUEBA', nombre: 'Moratoria DANA (prueba)', sobre: '1.1.f', reduccionPct: 75, minimoTotal: 10, maximoTotal: 30, absorbe: [], fundamento: 'prueba' },
     { id: 'MORATORIA_PRUEBA', nombre: 'Moratoria (prueba)', sobre: '2', reduccionPct: 75, minimo: 10, maximo: 30, absorbe: ['4', '7'], fundamento: 'prueba' },
@@ -182,6 +233,16 @@ export const CATALOGO_BOE: CatalogoArancel = {
     { codigo: 'IUI_GRABACION', nombre: 'Grabación del Índice Único', clase: 'NO_REPERCUTIBLE', bloque: 3, iva: true, retencion: true, fundamento: 'prueba' },
   ],
   conmutadores: [
+    {
+      id: 'SIN_25_PRUEBA',
+      pregunta: '¿Se aplica el 25 % de vivienda?',
+      ambito: { actos: ['0510'] },
+      opciones: [
+        { codigo: 'CON', etiqueta: 'Sí', efecto: {} },
+        { codigo: 'SIN', etiqueta: 'No', efecto: { reduccionPct: 0 } },
+      ],
+      porDefecto: 'CON',
+    },
     {
       id: 'FOLIO_ELECTRONICO',
       pregunta: '¿Cómo se cobran las caras del protocolo electrónico?',

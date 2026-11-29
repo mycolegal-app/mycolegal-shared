@@ -1,5 +1,17 @@
 # mycolegal-sharedlib — Changelog
 
+## (sin publicar) — motor-aranceles: hechos del caso y reglas condicionales (2026-11-28)
+
+Las reglas que el catálogo tenía sólo en las notas («si es vivienda, −25 %») pasan a poder ser datos:
+- `DefHecho` (`hechos`, antes `bases`): IMPORTE, NUMERO, SI_NO, OPCION o LISTA_IMPORTES, con pregunta y descripción.
+- `Condicion` (lista cerrada: igual, distinto, menorIgual, mayorIgual, todas, alguna, no) con lógica de tres valores:
+  un hecho que falta hace la condición desconocida, la regla no se aplica y se avisa («falta saber…»).
+- `FilaActo.reglas[]` (si → efecto sobre conceptos y adicionales); `ConceptoFila.si` y `ConceptoFila.porCada` (una
+  base por cada elemento de una lista); `Efecto.reduccionAdicionalPct` (25 % + 25 % = 43,75 %).
+- Las reglas van antes que los conmutadores: la opción de la notaría prevalece. Traza: `reglas` por línea y
+  `ExpansionActo.reglas` con su resultado (APLICADA, NO_APLICA, FALTA_DATO).
+- `hechosDeLaFila()` (lo que hay que preguntar) y `pistasEnNotas()` (para que el build no deje reglas en las notas).
+
 ## (sin publicar) — motor-aranceles: política de la notaría, opcionales y topes de grupo (2026-11-28)
 
 - `cargarPolitica(db, orgId)`: la política de `org_politica_minutacion` (platform 4a1fd0c); sin fila o sin tabla, vacía.

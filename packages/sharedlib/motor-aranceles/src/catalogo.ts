@@ -109,6 +109,52 @@ export interface VersionCifras {
   comunes?: string[];
 }
 
+/** Tipo de un hecho del caso. Lista CERRADA. */
+export type TipoHecho = 'IMPORTE' | 'NUMERO' | 'SI_NO' | 'OPCION' | 'LISTA_IMPORTES';
+
+/**
+ * Un hecho del caso que el catálogo puede pedir (`arancel_hechos.md`, antes `arancelBases`): la base de un concepto o
+ * una circunstancia de la que depende una regla («¿es vivienda?», «m² útiles»). Lo usan el simulador para preguntar,
+ * MycoBot para sacarlo de la escritura y Redactor para rellenarlo con lo que ya sabe.
+ */
+export interface DefHecho {
+  nombre: string;
+  tipo: TipoHecho;
+  /** La pregunta, tal como se le hace a una persona. */
+  pregunta?: string | null;
+  descripcion: string;
+  /** Para OPCION: los códigos posibles. */
+  opciones?: { codigo: string; etiqueta: string }[] | null;
+}
+
+/**
+ * Condición sobre los hechos del caso. Lista CERRADA de operadores. Un hecho que no se sabe hace la condición
+ * «desconocida»: la regla no se aplica y la minuta lo avisa (un dato que falta no se presume).
+ */
+export type Condicion =
+  | { hecho: string; igual: boolean | string | number }
+  | { hecho: string; distinto: boolean | string | number }
+  | { hecho: string; menorIgual: number }
+  | { hecho: string; mayorIgual: number }
+  | { todas: Condicion[] }
+  | { alguna: Condicion[] }
+  | { no: Condicion };
+
+/** Una regla condicional de la fila: si se cumple la condición, el efecto sobre los conceptos principales. */
+export interface ReglaFila {
+  si: Condicion;
+  efecto: Efecto;
+  /** Índices de `conceptos` a los que afecta (por defecto, todos los principales; `[]` = ninguno). */
+  conceptos?: number[] | null;
+  /** Índices de `adicionales` a los que afecta (por defecto, ninguno). */
+  adicionales?: number[] | null;
+  /** Qué dice la regla, para la traza y los avisos («Vivienda: reducción del 25 %»). */
+  descripcion: string;
+  fundamento: string;
+  provisional?: boolean;
+  pregunta?: string | null;
+}
+
 /** Un concepto del acto: qué apartado y sobre qué hecho. */
 export interface ConceptoFila {
   apartado: string;
@@ -124,6 +170,10 @@ export interface ConceptoFila {
   veces?: string | number | null;
   /** Si falta el hecho de su base o de sus veces, el concepto no se da en este caso: se omite sin aviso (Nº 127). */
   opcional?: boolean | null;
+  /** El concepto sólo se da si se cumple la condición (estatutos, liquidación simultánea…). */
+  si?: Condicion | null;
+  /** Hecho LISTA_IMPORTES: un concepto por cada elemento, con ese importe como base («una base por cada interesado»). */
+  porCada?: string | null;
 }
 
 /** Folios: franquicias de matriz y copia propias del acto. */
@@ -152,7 +202,11 @@ export interface FilaActo {
   folios?: FoliosFila | null;
   /** Conmutadores que deciden algo de este acto. */
   conmutadores?: string[] | null;
+  /** Reglas que dependen de los hechos del caso (vivienda, VPO, caducidad…), en orden. */
+  reglas?: ReglaFila[] | null;
   notas?: string | null;
+  /** La nota sólo explica: no contiene reglas de cálculo (para la comprobación de notas del build). */
+  notasExplicativas?: boolean | null;
   fundamento: string;
   provisional?: boolean;
   pregunta?: string | null;
@@ -215,6 +269,8 @@ export interface Efecto {
   escala?: string;
   /** No aplicar la rebaja de la versión (Javier, Nº 121: la notaría puede desactivar el 5 %, con aviso). */
   sinRebaja?: boolean;
+  /** Una reducción que se suma a la que ya hay, sobre lo que quede: 25 % y otro 25 % = 43,75 %. */
+  reduccionAdicionalPct?: number;
 }
 
 export interface Conmutador {
@@ -238,6 +294,8 @@ export interface CatalogoArancel {
   especiales: Especial[];
   costes: Coste[];
   conmutadores: Conmutador[];
+  /** Los hechos que el catálogo puede pedir. */
+  hechos?: DefHecho[];
 }
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -268,6 +326,33 @@ export function filaDelActo(cat: CatalogoArancel, codigo: string): FilaActo | nu
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 // Validación: la misma idea que `build_catalogs.py` (un error de escritura aborta, no llega a una minuta).
+
+const EFECTOS = ['apartado', 'reduccionPct', 'basePct', 'noCobrar', 'especial', 'conceptos', 'escala', 'sinRebaja', 'reduccionAdicionalPct'];
+const TIPOS_HECHO: TipoHecho[] = ['IMPORTE', 'NUMERO', 'SI_NO', 'OPCION', 'LISTA_IMPORTES'];
+
+function validarCondicion(c: Condicion, donde: string, hechos: Map<string, DefHecho> | null, errores: string[]): void {
+  if (!c || typeof c !== 'object') return void errores.push(`${donde}: condición vacía`);
+  if ('todas' in c || 'alguna' in c) {
+    const xs = 'todas' in c ? c.todas : c.alguna;
+    if (!Array.isArray(xs) || !xs.length) return void errores.push(`${donde}: «todas»/«alguna» sin condiciones`);
+    xs.forEach((x) => validarCondicion(x, donde, hechos, errores));
+    return;
+  }
+  if ('no' in c) return validarCondicion(c.no, donde, hechos, errores);
+  const h = (c as { hecho?: string }).hecho;
+  const ops = ['igual', 'distinto', 'menorIgual', 'mayorIgual'].filter((k) => k in c);
+  if (!h) return void errores.push(`${donde}: condición sin hecho`);
+  if (ops.length !== 1) return void errores.push(`${donde}: condición sobre «${h}» con ${ops.length} operadores`);
+  if (!hechos) return;
+  const def = hechos.get(h);
+  if (!def) return void errores.push(`${donde}: el hecho «${h}» no está declarado`);
+  const op = ops[0];
+  const v = (c as Record<string, unknown>)[op];
+  if ((op === 'menorIgual' || op === 'mayorIgual') && !['IMPORTE', 'NUMERO'].includes(def.tipo)) errores.push(`${donde}: «${op}» sobre «${h}», que no es numérico`);
+  if (def.tipo === 'SI_NO' && typeof v !== 'boolean') errores.push(`${donde}: «${h}» es sí/no y se compara con ${JSON.stringify(v)}`);
+  if (def.tipo === 'OPCION' && !(def.opciones ?? []).some((o) => o.codigo === v)) errores.push(`${donde}: «${String(v)}» no es una opción de «${h}»`);
+  if (def.tipo === 'LISTA_IMPORTES') errores.push(`${donde}: no se puede poner condición sobre la lista «${h}»`);
+}
 
 const UNIDADES: Unidad[] = ['folio', 'cara', 'hora', 'persona', 'firma', 'diligencia', 'documento', 'anyo', 'notario', 'otorgante'];
 const positivo = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n > 0;
@@ -347,7 +432,7 @@ function validarConcepto(c: ConceptoFila, donde: string, claves: Set<string>, er
   if (!claves.has(c.apartado)) errores.push(`${donde}: apartado «${c.apartado}» no está en las cifras`);
   if (!c.concepto) errores.push(`${donde}: sin concepto`);
   const regla = esquemas.get(c.apartado);
-  if ((regla?.tipo === 'escala' || regla?.tipo === 'segunBase' || regla?.tipo === 'tramosFijos') && !c.base) errores.push(`${donde}: «${c.apartado}» es de escala y no dice la base`);
+  if ((regla?.tipo === 'escala' || regla?.tipo === 'segunBase' || regla?.tipo === 'tramosFijos') && !c.base && !c.porCada) errores.push(`${donde}: «${c.apartado}» es de escala y no dice la base`);
   if (c.reduccionPct != null && !pctValido(c.reduccionPct)) errores.push(`${donde}: reducción no válida`);
   if (c.basePct != null && !(pctValido(c.basePct) && c.basePct > 0)) errores.push(`${donde}: basePct no válido`);
   if (c.minimo != null && !noNegativo(c.minimo)) errores.push(`${donde}: mínimo no válido`);
@@ -404,6 +489,18 @@ export function validarCatalogo(cat: CatalogoArancel): string[] {
       }
     }
   }
+  // Hechos declarados (si el catálogo los declara; uno anterior sin bloque de hechos no se comprueba).
+  const hechos = cat.hechos?.length ? new Map(cat.hechos.map((h) => [h.nombre, h])) : null;
+  if (cat.hechos) {
+    const vistos = new Set<string>();
+    for (const h of cat.hechos) {
+      if (vistos.has(h.nombre)) errores.push(`hecho ${h.nombre}: repetido`);
+      vistos.add(h.nombre);
+      if (!TIPOS_HECHO.includes(h.tipo)) errores.push(`hecho ${h.nombre}: tipo «${h.tipo}» desconocido`);
+      if (!h.descripcion) errores.push(`hecho ${h.nombre}: sin descripción`);
+      if (h.tipo === 'OPCION' && !h.opciones?.length) errores.push(`hecho ${h.nombre}: OPCION sin opciones`);
+    }
+  }
   const idsEspeciales = new Set(cat.especiales.map((e) => e.id));
   const idsConm = new Set(cat.conmutadores.map((c) => c.id));
   const codigos = new Map<string, string>();
@@ -417,6 +514,29 @@ export function validarCatalogo(cat: CatalogoArancel): string[] {
     if (!f.conceptos?.length && !f.especial) errores.push(`acto ${f.id}: sin conceptos`);
     f.conceptos?.forEach((c, i) => validarConcepto(c, `acto ${f.id} · concepto ${i + 1}`, k, errores, rg));
     f.adicionales?.forEach((c, i) => validarConcepto(c, `acto ${f.id} · adicional ${i + 1}`, k, errores, rg));
+    for (const [i, c] of [...(f.conceptos ?? []), ...(f.adicionales ?? [])].entries()) {
+      const donde = `acto ${f.id} · concepto ${i + 1}`;
+      if (c.si) validarCondicion(c.si, donde, hechos, errores);
+      if (hechos && c.base && !hechos.has(c.base)) errores.push(`${donde}: la base «${c.base}» no está declarada como hecho`);
+      if (hechos && typeof c.veces === 'string' && !hechos.has(c.veces)) errores.push(`${donde}: las veces «${c.veces}» no están declaradas como hecho`);
+      if (c.porCada) {
+        if (hechos && hechos.get(c.porCada)?.tipo !== 'LISTA_IMPORTES') errores.push(`${donde}: porCada «${c.porCada}» no es un hecho LISTA_IMPORTES`);
+        if (c.base) errores.push(`${donde}: porCada y base a la vez (la base es cada elemento de la lista)`);
+      }
+    }
+    (f.reglas ?? []).forEach((r, i) => {
+      const donde = `acto ${f.id} · regla ${i + 1}`;
+      validarCondicion(r.si, donde, hechos, errores);
+      if (!r.descripcion) errores.push(`${donde}: sin descripción`);
+      if (!r.fundamento) errores.push(`${donde}: sin fundamento`);
+      if (r.provisional && !r.pregunta) errores.push(`${donde}: provisional sin pregunta`);
+      for (const k2 of Object.keys(r.efecto ?? {})) if (!EFECTOS.includes(k2)) errores.push(`${donde}: efecto «${k2}» desconocido`);
+      if (r.efecto?.especial && !idsEspeciales.has(r.efecto.especial)) errores.push(`${donde}: especial «${r.efecto.especial}» no existe`);
+      if (r.efecto?.apartado && !k.has(r.efecto.apartado)) errores.push(`${donde}: apartado «${r.efecto.apartado}» no existe`);
+      if (r.efecto?.reduccionAdicionalPct != null && !pctValido(r.efecto.reduccionAdicionalPct)) errores.push(`${donde}: reducción adicional no válida`);
+      for (const ix of r.conceptos ?? []) if (!f.conceptos?.[ix]) errores.push(`${donde}: concepto ${ix} no existe`);
+      for (const ix of r.adicionales ?? []) if (!f.adicionales?.[ix]) errores.push(`${donde}: adicional ${ix} no existe`);
+    });
     if (f.especial && !idsEspeciales.has(f.especial)) errores.push(`acto ${f.id}: especial «${f.especial}» no existe`);
     for (const c of f.conmutadores ?? []) if (!idsConm.has(c)) errores.push(`acto ${f.id}: conmutador «${c}» no existe`);
     for (const a of f.actos) {
@@ -450,7 +570,7 @@ export function validarCatalogo(cat: CatalogoArancel): string[] {
     for (const o of c.opciones) {
       const e = o.efecto ?? {};
       const claveEf = Object.keys(e);
-      const permitidas = ['apartado', 'reduccionPct', 'basePct', 'noCobrar', 'especial', 'conceptos', 'escala', 'sinRebaja'];
+      const permitidas = EFECTOS;
       for (const k of claveEf) if (!permitidas.includes(k)) errores.push(`conmutador ${c.id} · ${o.codigo}: efecto «${k}» desconocido`);
       if (e.apartado && !todas.has(e.apartado)) errores.push(`conmutador ${c.id} · ${o.codigo}: apartado «${e.apartado}» no existe`);
       if (e.escala && !todas.has(e.escala) && ![...todas].some((k) => k.startsWith(`${e.escala}.`))) errores.push(`conmutador ${c.id} · ${o.codigo}: escala «${e.escala}» no existe`);

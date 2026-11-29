@@ -48,6 +48,8 @@ export interface ConceptoMinuta {
   especial?: string | null;
   /** Conmutadores que han decidido algo de este concepto. */
   conmutadores?: { id: string; opcion: string; porDefecto: boolean }[] | null;
+  /** Reglas condicionales de la fila aplicadas a este concepto (por los hechos del caso). */
+  reglas?: string[] | null;
   fundamento?: string | null;
 }
 
@@ -109,6 +111,7 @@ export interface LineaArancel {
     fila?: string | null;
     especial?: string | null;
     conmutadores: { id: string; opcion: string; porDefecto: boolean }[];
+    reglas: string[];
   };
   calculado: boolean;
 }
@@ -397,7 +400,7 @@ export function calcularMinuta(cat: CatalogoArancel, encargo: EncargoMinuta): Mi
       importe: euros(neto),
       desglose: i.desglose,
       fundamento: i.fundamento,
-      traza: { cifras: i.version?.id ?? null, fila: i.c.fila ?? null, especial: i.c.especial ?? null, conmutadores: i.c.conmutadores ?? [] },
+      traza: { cifras: i.version?.id ?? null, fila: i.c.fila ?? null, especial: i.c.especial ?? null, conmutadores: i.c.conmutadores ?? [], reglas: i.c.reglas ?? [] },
       calculado: i.calculado,
     });
   }

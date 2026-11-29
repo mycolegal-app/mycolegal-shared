@@ -239,7 +239,7 @@ describe('minuta: descuento, bloques, impuesto y retención', () => {
     const e = del('0501', { bases: { precio: 100000 } });
     const m = calcularMinuta(CAT, { fecha: F, conceptos: e.conceptos });
     expect(m.catalogoVersion).toBe('prueba');
-    expect(m.lineas[0].traza).toEqual({ cifras: 'RD-1612-2011', fila: 'COMPRAVENTA', especial: null, conmutadores: [{ id: 'REBAJA_N2', opcion: 'SI', porDefecto: true }] });
+    expect(m.lineas[0].traza).toEqual({ cifras: 'RD-1612-2011', fila: 'COMPRAVENTA', especial: null, conmutadores: [{ id: 'REBAJA_N2', opcion: 'SI', porDefecto: true }], reglas: [] });
   });
 });
 
@@ -342,6 +342,58 @@ describe('opcionales y topes por todos los conceptos', () => {
     // sólo la línea reducida: 7,512651 → mínimo 10
     const chica = del('1232');
     expect(calcularMinuta(CAT, { fecha: F, conceptos: chica.conceptos, especiales: chica.especiales }).bloques.arancel).toBe(10);
+  });
+});
+
+describe('reglas condicionales sobre los hechos del caso', () => {
+  it('vivienda: −25 % si se sabe que lo es; si no se sabe, se avisa y no se presume', () => {
+    const si = del('0510', { bases: { valor: 200000 }, valores: { esVivienda: true } });
+    const m = calcularMinuta(CAT, { fecha: F, conceptos: si.conceptos });
+    // escala 358,435226 − 25 % (89,608807) − 5 % (13,441321) = 255,385098
+    expect(m.lineas[0].importe).toBe(255.385098); // seis decimales en cada paso
+    expect(m.lineas[0].traza.reglas).toEqual(['Vivienda: reducción del 25 %']);
+    expect(si.reglas[0]).toMatchObject({ resultado: 'APLICADA' });
+    const no = del('0510', { bases: { valor: 200000 }, valores: { esVivienda: false } });
+    expect(calcularMinuta(CAT, { fecha: F, conceptos: no.conceptos }).lineas[0].importe).toBe(340.513465);
+    const nose = del('0510', { bases: { valor: 200000 } });
+    expect(nose.reglas[0]).toMatchObject({ resultado: 'FALTA_DATO', faltan: ['esVivienda'] });
+    expect(nose.avisos.join(' ')).toMatch(/falta saber «¿Es vivienda\?»/);
+  });
+  it('VPO: todas las condiciones → especial por todos los conceptos', () => {
+    const e = del('0510', { bases: { valor: 120000 }, valores: { esVivienda: true, vpoPrimeraTransmision: true, m2Utiles: 85 } });
+    expect(e.especiales.map((x) => x.id)).toEqual(['VPO_90M2_PRUEBA']);
+    expect(calcularMinuta(CAT, { fecha: F, conceptos: e.conceptos, especiales: e.especiales }).bloques.arancel).toBe(60.05);
+    const grande = del('0510', { bases: { valor: 120000 }, valores: { esVivienda: true, vpoPrimeraTransmision: true, m2Utiles: 95 } });
+    expect(grande.especiales).toEqual([]);
+  });
+  it('reducción adicional: 25 % y otro 25 % = 43,75 %', () => {
+    const e = del('0510', { bases: { valor: 200000, capitalPendiente: 100000 }, valores: { esVivienda: true, pagaComprador: true } });
+    expect(e.conceptos[1].reduccionPct).toBe(43.75);
+  });
+  it('concepto con condición y una base por cada elemento de una lista', () => {
+    const e = del('0507', { valores: { adjudicaciones: [60000, 40000], conEstatutos: true } });
+    expect(e.conceptos.map((c) => [c.apartado, c.base])).toEqual([['2', 60000], ['2', 40000], ['1.1.h', null]]);
+    const sin = del('0507', { valores: { adjudicaciones: [60000], conEstatutos: false } });
+    expect(sin.conceptos).toHaveLength(1);
+  });
+  it('una opción de la notaría prevalece sobre la regla general', () => {
+    const e = del('0510', { bases: { valor: 200000 }, valores: { esVivienda: true } }, { conmutadores: { SIN_25_PRUEBA: 'SIN' } });
+    expect(e.conceptos[0].reduccionPct).toBe(0);
+  });
+  it('la validación rechaza hechos no declarados y operadores que no casan', () => {
+    const malo = structuredClone(CAT);
+    malo.actos.find((f) => f.id === 'COMPRAVENTA_PRUEBA')!.reglas!.push(
+      { si: { hecho: 'inventado', igual: true }, efecto: {}, descripcion: 'x', fundamento: 'x' },
+      { si: { hecho: 'esVivienda', menorIgual: 3 }, efecto: {}, descripcion: 'y', fundamento: 'y' },
+    );
+    const e = validarCatalogo(malo);
+    expect(e.some((x) => x.includes('«inventado» no está declarado'))).toBe(true);
+    expect(e.some((x) => x.includes('no es numérico'))).toBe(true);
+  });
+  it('pistas de regla en una nota', async () => {
+    const { pistasEnNotas } = await import('../index');
+    expect(pistasEnNotas('Si es vivienda: reducción del 25 %, mínimo 90 €.').map((x) => x.split(':')[0])).toEqual(['porcentaje', 'importe', 'condición', 'mínimo o máximo']);
+    expect(pistasEnNotas('Base por PEM.')).toEqual([]);
   });
 });
 
