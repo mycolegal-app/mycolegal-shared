@@ -79,10 +79,23 @@ esac
 
 cyan "── publish-package: $PKG (monorepo mycolegal-shared) ──"
 
+# Panel de estado (platform/scripts/eventos.sh, cargado por common.sh). Si nos lanza otra operación
+# (admin.sh, un deploy) evento_inicio no abre otra: los pasos van a la suya y no marcamos apps.
+_EVT_PROPIO=false
+if declare -F evento_inicio >/dev/null; then
+  _MODO_EVT=""; $DRY_RUN && _MODO_EVT=" (dry-run)"
+  evento_inicio publish-paquete "publicar @mycolegal-app/$PKG${_MODO_EVT}"
+  case "${MYCOLEGAL_EVENTO:-}" in *-$$) _EVT_PROPIO=true; trap 'evento_fin $?' EXIT ;; esac
+else
+  evento_paso() { :; }; evento_app() { :; }
+fi
+_evt_app() { $_EVT_PROPIO && evento_app "$@"; return 0; }
+
 # ── 1. Versión objetivo ──────────────────────────────────────────────
 VERSION=$(node -e "console.log(require('$PKG_DIR/package.json').version)")
 [ -n "$VERSION" ] || die "no pude leer la versión de packages/$PKG/package.json"
 
+evento_paso "$PKG: comprobando la versión $VERSION en el registry"
 already_published=false
 npm view "$PKG_SCOPED@$VERSION" version --registry=https://npm.pkg.github.com >/dev/null 2>&1 && already_published=true
 
@@ -143,6 +156,7 @@ else
   # `write:packages` para npm.pkg.github.com.
   if ! $DRY_RUN; then
     yellow "  ⏳ npm publish $PKG_SCOPED@$VERSION (local)…"
+    evento_paso "npm publish $PKG_SCOPED@$VERSION"
     # prepublishOnly (ui: build + build:e2e) corre solo, contra el node_modules
     # del workspace.
     if ! ( cd "$PKG_DIR" && npm publish ); then
@@ -154,10 +168,12 @@ else
   else
     dim "    [dry-run] (cd '$PKG_DIR' && npm publish)"
   fi
+  evento_paso "push de mycolegal-shared"
   run "git -C '$SHARED_DIR' push origin main"
   green "  ✓ Pushed mycolegal-shared @ $PKG $VERSION"
 
   if ! $DRY_RUN; then
+    evento_paso "verificando $PKG_SCOPED@$VERSION en el registry"
     verified=false
     for a in $(seq 1 10); do
       npm view "$PKG_SCOPED@$VERSION" version --registry=https://npm.pkg.github.com >/dev/null 2>&1 && { verified=true; break; }
@@ -176,6 +192,7 @@ if ! $DRY_RUN; then
   fi
 fi
 
+evento_paso "calculando las apps consumidoras afectadas"
 # ── 4. Calcular AFECTADAS (base = tag anterior) ──────────────────────
 if [ -n "$SINCE_OVERRIDE" ]; then
   SINCE="$SINCE_OVERRIDE"
@@ -201,6 +218,7 @@ fi
 is_affected() { [ "$AFFECTED" = "__ALL__" ] && return 0; case "$AFFECTED" in *" mycolegal-$1 "*) return 0 ;; *) return 1 ;; esac; }
 
 # ── 5. Re-sync del pin SOLO en las afectadas ─────────────────────────
+evento_paso "re-sincronizando el pin en las consumidoras"
 PUBLISHED_INTEGRITY=$(npm view "$PKG_SCOPED@$VERSION" dist.integrity --registry=https://npm.pkg.github.com 2>/dev/null || true)
 NAME_W=0; for app in $CONSUMERS; do [ ${#app} -gt $NAME_W ] && NAME_W=${#app}; done
 FAILED=""
@@ -210,12 +228,14 @@ for app in $CONSUMERS; do
   if ! is_affected "$app"; then
     # El caret NO la sube: el deploy hace `npm ci` y manda el package-lock.json. Se queda en la
     # versión que tenga, que es correcto sólo porque lo que usa no ha cambiado (affected.mjs).
+    _evt_app "$app" omitida "no afectada"
     dim "$(printf '    · %-*s  no afectada — sigue en la versión de su lockfile (lo que usa no ha cambiado)' "$NAME_W" "$app")"
     continue
   fi
   current=$(node -e "const p=require('$app_dir/package.json');console.log((p.dependencies&&p.dependencies['$PKG_SCOPED'])||(p.devDependencies&&p.devDependencies['$PKG_SCOPED'])||'')" 2>/dev/null || true)
   # sharedlib: no forzar adopción a apps que aún no lo declaran
   if [ -z "$current" ] && ! $FORCE_ADOPT; then
+    _evt_app "$app" omitida "no lo declara"
     dim "$(printf '    · %-*s  no declara %s — skip' "$NAME_W" "$app" "$PKG_SCOPED")"; continue
   fi
   reason=""
@@ -224,13 +244,17 @@ for app in $CONSUMERS; do
     lock_integrity=$(node -e "try{const l=require('$app_dir/package-lock.json');const e=l.packages&&l.packages['node_modules/$PKG_SCOPED'];process.stdout.write(e&&e.integrity?e.integrity:'')}catch(_){}" 2>/dev/null || true)
     if [ -z "$lock_integrity" ]; then reason="missing-lock-entry"; elif [ "$lock_integrity" != "$PUBLISHED_INTEGRITY" ]; then reason="drift"; fi
   fi
-  if [ -z "$reason" ]; then dim "$(printf '    · %-*s  ya en ^%s — skip' "$NAME_W" "$app" "$VERSION")"; continue; fi
+  if [ -z "$reason" ]; then _evt_app "$app" omitida "ya en ^$VERSION"; dim "$(printf '    · %-*s  ya en ^%s — skip' "$NAME_W" "$app" "$VERSION")"; continue; fi
   if [ "$reason" = "drift" ] || [ "$reason" = "missing-lock-entry" ]; then run "rm -rf '$app_dir/node_modules/$PKG_SCOPED'"; fi
+  _evt_app "$app" run "$reason"
   if $DRY_RUN; then
+    _evt_app "$app" ok "$reason (dry-run)"
     green "$(printf '    ✓ %-*s  %-12s → ^%s  [%s]  (dry-run)' "$NAME_W" "$app" "${current:-(sin pin)}" "$VERSION" "$reason")"
   elif ( cd "$app_dir" && npm install "$PKG_SCOPED@^${VERSION}" --save --silent ); then
+    _evt_app "$app" ok "→ ^$VERSION [$reason]"
     green "$(printf '    ✓ %-*s  %-12s → ^%s  [%s]' "$NAME_W" "$app" "${current:-(sin pin)}" "$VERSION" "$reason")"
   else
+    _evt_app "$app" fallo "npm install falló"
     yellow "$(printf '    ⚠ %-*s  npm install falló' "$NAME_W" "$app")"; FAILED="${FAILED:+$FAILED }$app"
   fi
 done
