@@ -236,6 +236,7 @@ export function conceptosDelActo(
 
   const defs = new Map((cat.hechos ?? []).map((d) => [d.nombre, d]));
   const reglasEvaluadas: ReglaEvaluada[] = [];
+  let folios = fila.folios ?? null;
 
   // Reglas condicionales de la fila (hechos del caso): pueden cambiar los conceptos o el especial. Van antes que los
   // conmutadores, para que una opción de la notaría (LCCI sin el 25 %…) prevalezca sobre la regla general.
@@ -256,6 +257,7 @@ export function conceptosDelActo(
     if (r.provisional) avisos.push(`Regla «${r.descripcion}» provisional (${r.pregunta ?? 'pendiente de confirmar'}).`);
     if (r.efecto.conceptos?.length) principales = r.efecto.conceptos;
     if (r.efecto.especial) especial = r.efecto.especial;
+    if (r.efecto.folios !== undefined) folios = r.efecto.folios ?? {};
     aplicables.push({ r, desc: r.descripcion });
   }
 
@@ -264,7 +266,7 @@ export function conceptosDelActo(
     for (let c of conceptoDeFila(cf, fila, h, grupo, avisos, defs)) {
       for (const { r, desc } of aplicables) {
         if (r.conceptos && !r.conceptos.includes(ix)) continue;
-        const { conceptos: _c, especial: _e, ...resto } = r.efecto;
+        const { conceptos: _c, especial: _e, folios: _f, ...resto } = r.efecto;
         if (Object.keys(resto).length) c = aplicarEfecto(c, resto, null, desc);
         else c = { ...c, reglas: [...(c.reglas ?? []), desc] };
       }
@@ -280,7 +282,7 @@ export function conceptosDelActo(
     for (let c of conceptoDeFila(cf, fila, h, grupo, avisos, defs)) {
       for (const { r, desc } of aplicables) {
         if (!r.adicionales?.includes(ix)) continue;
-        const { conceptos: _c, especial: _e, ...resto } = r.efecto;
+        const { conceptos: _c, especial: _e, folios: _f, ...resto } = r.efecto;
         c = aplicarEfecto(c, resto, null, desc);
       }
       conceptos.push(c);
@@ -298,7 +300,7 @@ export function conceptosDelActo(
 
   // 7 · folios de matriz: caras escritas desde el folio siguiente a la franquicia.
   if (h.foliosMatriz != null) {
-    const franquicia = fila.folios?.matrizGratisHasta === undefined ? 4 : fila.folios.matrizGratisHasta;
+    const franquicia = folios?.matrizGratisHasta === undefined ? 4 : folios.matrizGratisHasta;
     if (franquicia === null) {
       conceptos.push({ ...comun, apartado: '7', concepto: 'Folios de matriz', unidades: 0, noCobrar: true, fundamento: fila.fundamento });
     } else {
@@ -311,7 +313,7 @@ export function conceptosDelActo(
   }
 
   // 4 · copias.
-  let absorbidas = fila.folios?.copiasAbsorbidas ?? 0;
+  let absorbidas = folios?.copiasAbsorbidas ?? 0;
   for (const cp of h.copias ?? []) {
     let resto = cp;
     if (cp.tipo === 'autorizada' && absorbidas > 0) {
@@ -330,7 +332,7 @@ export function conceptosDelActo(
       if (n === k) continue;
       resto = { ...cp, veces: n - k };
     }
-    conceptos.push(...conceptosDeCopia(cat, resto, args.fecha, { ...comun }, fila.folios?.copiaCobraHasta ?? null, avisos));
+    conceptos.push(...conceptosDeCopia(cat, resto, args.fecha, { ...comun }, folios?.copiaCobraHasta ?? null, avisos));
   }
 
   // 5.2 · legitimación de firmas; 6.2 · diligencias; 6.3 · salidas.

@@ -376,6 +376,20 @@ describe('reglas condicionales sobre los hechos del caso', () => {
     const sin = del('0507', { valores: { adjudicaciones: [60000], conEstatutos: false } });
     expect(sin.conceptos).toHaveLength(1);
   });
+  it('una regla puede cambiar las franquicias de folios (cancelación por caducidad)', () => {
+    const c = structuredClone(CAT);
+    c.hechos!.push({ nombre: 'porCaducidad', tipo: 'SI_NO', pregunta: '¿Por caducidad?', descripcion: 'x' });
+    c.actos.find((f) => f.id === 'CANCELACION')!.reglas = [
+      { si: { hecho: 'porCaducidad', igual: true }, efecto: { folios: {} }, descripcion: 'Caducidad: folios como en cualquier documento', fundamento: 'x' },
+    ];
+    expect(validarCatalogo(c)).toEqual([]);
+    const h = { foliosMatriz: 9, copias: [{ tipo: 'autorizada' as const, folios: 9 }] };
+    const pago = calcularMinuta(c, { fecha: F, conceptos: conceptosDelActo(c, { codigo: '1210', fecha: F, hechos: { ...h, valores: { porCaducidad: false } } }).conceptos });
+    const cad = calcularMinuta(c, { fecha: F, conceptos: conceptosDelActo(c, { codigo: '1210', fecha: F, hechos: { ...h, valores: { porCaducidad: true } } }).conceptos });
+    expect(pago.lineas.find((l) => l.apartado === '7')!.importe).toBe(0);
+    expect(cad.lineas.find((l) => l.apartado === '7')!.importe).toBe(30.05061); // 10 caras desde el 5.º folio
+    expect(cad.lineas.find((l) => l.apartado === '4.1')!.importe).toBe(27.045549); // los 9 folios de copia
+  });
   it('una opción de la notaría prevalece sobre la regla general', () => {
     const e = del('0510', { bases: { valor: 200000 }, valores: { esVivienda: true } }, { conmutadores: { SIN_25_PRUEBA: 'SIN' } });
     expect(e.conceptos[0].reduccionPct).toBe(0);

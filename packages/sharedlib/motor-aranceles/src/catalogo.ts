@@ -271,6 +271,8 @@ export interface Efecto {
   sinRebaja?: boolean;
   /** Una reducción que se suma a la que ya hay, sobre lo que quede: 25 % y otro 25 % = 43,75 %. */
   reduccionAdicionalPct?: number;
+  /** Otras franquicias de folios para el acto (cancelación por caducidad: como cualquier documento). Sólo en reglas. */
+  folios?: FoliosFila | null;
 }
 
 export interface Conmutador {
@@ -327,7 +329,7 @@ export function filaDelActo(cat: CatalogoArancel, codigo: string): FilaActo | nu
 // ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 // Validación: la misma idea que `build_catalogs.py` (un error de escritura aborta, no llega a una minuta).
 
-const EFECTOS = ['apartado', 'reduccionPct', 'basePct', 'noCobrar', 'especial', 'conceptos', 'escala', 'sinRebaja', 'reduccionAdicionalPct'];
+const EFECTOS = ['apartado', 'reduccionPct', 'basePct', 'noCobrar', 'especial', 'conceptos', 'escala', 'sinRebaja', 'reduccionAdicionalPct', 'folios'];
 const TIPOS_HECHO: TipoHecho[] = ['IMPORTE', 'NUMERO', 'SI_NO', 'OPCION', 'LISTA_IMPORTES'];
 
 function validarCondicion(c: Condicion, donde: string, hechos: Map<string, DefHecho> | null, errores: string[]): void {
