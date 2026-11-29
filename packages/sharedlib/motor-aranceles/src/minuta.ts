@@ -407,6 +407,42 @@ function vigenteCoste(cat: CatalogoArancel, codigo: string, fecha: string): Cost
   return candidatos.sort((a, b) => (b.vigenteDesde ?? '').localeCompare(a.vigenteDesde ?? ''))[0];
 }
 
+/**
+ * Los costes que lleva todo documento en papel (catálogo: `siempre` y `por`), con sus unidades: folios de matriz,
+ * folios de las copias autorizadas, copias autorizadas o uno por documento. Los de un trámite (SERVICIO) no se suponen,
+ * y un coste con alguna unidad desconocida (sin folios de matriz) o en 0 no se pone. Hecho con Redactor (M2, 29-nov).
+ */
+export function costesDelDocumento(
+  cat: CatalogoArancel,
+  hechos: { foliosMatriz?: number | null; copias?: { tipo: 'autorizada' | 'simple'; folios: number; veces?: number }[] | null },
+  fecha: string,
+): CosteMinuta[] {
+  const autorizadas = (hechos.copias ?? []).filter((c) => c.tipo === 'autorizada');
+  const unidadesDe = (por: string): number | null => {
+    switch (por) {
+      case 'FOLIO_MATRIZ':
+        return hechos.foliosMatriz ?? null;
+      case 'FOLIO_COPIA_AUTORIZADA':
+        return autorizadas.reduce((a, c) => a + c.folios * (c.veces ?? 1), 0);
+      case 'COPIA_AUTORIZADA':
+        return autorizadas.reduce((a, c) => a + (c.veces ?? 1), 0);
+      case 'DOCUMENTO':
+        return 1;
+      default:
+        return null;
+    }
+  };
+  const codigos = [...new Set(cat.costes.filter((c) => c.siempre && c.por?.length).map((c) => c.codigo))];
+  return codigos.flatMap((codigo) => {
+    const c = vigenteCoste(cat, codigo, fecha);
+    if (!c?.siempre || !c.por?.length) return [];
+    const us = c.por.map(unidadesDe);
+    if (us.some((u) => u == null)) return [];
+    const unidades = (us as number[]).reduce((a, b) => a + b, 0);
+    return unidades > 0 ? [{ codigo, unidades }] : [];
+  });
+}
+
 /** Calcula la minuta. No lanza: lo que no puede calcular lo dice en `avisos` y deja `completa: false`. */
 export function calcularMinuta(cat: CatalogoArancel, encargo: EncargoMinuta): Minuta {
   const avisos: string[] = [];

@@ -238,6 +238,9 @@ export interface Especial {
 
 export type ClaseCoste = 'SUPLIDO' | 'COSTE_CTN' | 'EXTRA_LIBRE' | 'ARANCEL_LIMITADO' | 'NO_REPERCUTIBLE';
 
+/** Por qué se cobra un coste de todo documento: sus unidades. SERVICIO = de un trámite (no se supone). */
+export type PorCoste = 'FOLIO_MATRIZ' | 'FOLIO_COPIA_AUTORIZADA' | 'COPIA_AUTORIZADA' | 'DOCUMENTO' | 'SERVICIO';
+
 /** Suplido o coste fuera del Arancel: `arancel_costes.md`. */
 export interface Coste {
   codigo: string;
@@ -251,6 +254,10 @@ export interface Coste {
   importe?: number | null;
   vigenteDesde?: string | null;
   fundamento: string;
+  /** Unidades del coste: la suma de cada `por` (papel timbrado: folios de matriz + folios de las copias autorizadas). */
+  por?: PorCoste[] | null;
+  /** Se cobra en todo documento con esas unidades (lo pone `costesDelDocumento`). */
+  siempre?: boolean;
   /** Importe o tratamiento pendiente de confirmar: la minuta que lo use lo avisa. */
   provisional?: boolean;
   /** Nº de PENDIENTES_JAVIER.xlsx que lo decide. */

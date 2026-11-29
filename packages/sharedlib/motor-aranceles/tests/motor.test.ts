@@ -6,6 +6,7 @@ import {
   conceptosDeCopia,
   horquilla,
   validarCatalogo,
+  costesDelDocumento,
   catalogoDesdeJson,
   cargarCatalogoArancel,
   anyosOFraccion,
@@ -365,6 +366,24 @@ describe('reglas condicionales sobre los hechos del caso', () => {
     const m = calcularMinuta(cat, { fecha: F, conceptos: [], costes: [{ codigo: 'SELLO' }] });
     expect(m.avisos).toContain('Coste «' + cat.costes.find((c) => c.codigo === 'SELLO')!.nombre + '»: provisional (Nº 157).');
     expect(validarCatalogo({ ...cat, costes: cat.costes.map((c) => (c.codigo === 'SELLO' ? { ...c, pregunta: null } : c)) })).toContain('coste SELLO: provisional sin pregunta');
+  });
+  it('costes de todo documento: unidades según `por`; los de un trámite no se suponen (como Redactor M2)', () => {
+    const extra = (c: object) => c as never;
+    const cat = {
+      ...CAT,
+      costes: CAT.costes
+        .map((c) => (c.codigo === 'SELLO' ? { ...c, por: extra(['COPIA_AUTORIZADA']), siempre: true, provisional: true, pregunta: 'Nº 157' } : c))
+        .concat([
+          { codigo: 'PAPEL_TIMBRADO', nombre: 'Papel timbrado', clase: 'SUPLIDO', bloque: 2, iva: false, retencion: false, importe: 0.15, fundamento: 'x', por: ['FOLIO_MATRIZ', 'FOLIO_COPIA_AUTORIZADA'], siempre: true },
+          { codigo: 'CTN_X', nombre: 'Índice', clase: 'COSTE_CTN', bloque: 3, iva: true, retencion: true, importe: 1, fundamento: 'x', por: ['DOCUMENTO'] },
+          { codigo: 'TASA_X', nombre: 'Tasa', clase: 'SUPLIDO', bloque: 2, iva: false, retencion: false, importe: 1, fundamento: 'x', por: ['SERVICIO'], siempre: true },
+        ] as never[]),
+    };
+    const r = costesDelDocumento(cat, { foliosMatriz: 22, copias: [{ tipo: 'autorizada', folios: 22, veces: 1 }, { tipo: 'simple', folios: 22, veces: 2 }] }, F);
+    expect(r.map((c) => [c.codigo, c.unidades]).sort()).toEqual([['PAPEL_TIMBRADO', 44], ['SELLO', 1]]);
+    expect(costesDelDocumento(cat, { foliosMatriz: null, copias: [] }, F)).toEqual([]);
+    const m = calcularMinuta(cat, { fecha: F, conceptos: [], costes: r });
+    expect(m.avisos.some((a) => a.includes('Nº 157'))).toBe(true);
   });
   it('los pasos del cálculo salen como datos, con el importe tras cada paso (para el simulador)', () => {
     const si = del('0510', { bases: { valor: 200000 }, valores: { esVivienda: true } });
