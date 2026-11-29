@@ -94,6 +94,32 @@ export interface EncargoMinuta {
   sinImpuesto?: boolean;
 }
 
+/**
+ * Un paso del cálculo de una línea, como dato: lo que el simulador pinta en cascada. `importe` es lo que vale la línea
+ * después del paso (a seis decimales); `detalle`, el desglose de la regla (tramos de la escala, unidades…).
+ */
+export interface PasoCalculo {
+  tipo:
+    | 'regla'
+    | 'basePct'
+    | 'reduccion'
+    | 'rebaja'
+    | 'factor'
+    | 'partes'
+    | 'restar'
+    | 'minimo'
+    | 'maximo'
+    | 'veces'
+    | 'especial'
+    | 'incluido'
+    | 'ajuste'
+    | 'descuento'
+    | 'noCobrar';
+  texto: string;
+  importe: number;
+  detalle?: string[];
+}
+
 export interface LineaArancel {
   apartado: string;
   concepto: string;
@@ -105,6 +131,8 @@ export interface LineaArancel {
   /** Lo que se cobra, a seis decimales. */
   importe: number;
   desglose: string[];
+  /** Los pasos del cálculo como datos (el desglose, en texto, es su resumen). */
+  pasos: PasoCalculo[];
   fundamento: string;
   traza: {
     cifras: string | null;
@@ -154,6 +182,7 @@ interface Interna {
   minimoTrasDescuento: Micro | null;
   admiteDescuento: boolean;
   desglose: string[];
+  pasos: PasoCalculo[];
   fundamento: string;
   calculado: boolean;
 }
@@ -163,17 +192,22 @@ function calcularConcepto(cat: CatalogoArancel, fecha: string, c: ConceptoMinuta
   const version = cifrasVigentes(cat, regimen, fecha);
   const vacio = (motivo: string): Interna => {
     avisos.push(`${c.concepto} (${c.apartado}): ${motivo}`);
-    return { c, version, bruto: BigInt(0), minimoTrasDescuento: null, admiteDescuento: false, desglose: [], fundamento: c.fundamento ?? '', calculado: false };
+    return { c, version, bruto: BigInt(0), minimoTrasDescuento: null, admiteDescuento: false, desglose: [], pasos: [], fundamento: c.fundamento ?? '', calculado: false };
   };
   if (!version) return vacio(`no hay cifras del régimen ${regimen} para el ${fecha}`);
   if (c.noCobrar) {
-    return { c, version, bruto: BigInt(0), minimoTrasDescuento: null, admiteDescuento: false, desglose: ['no se cobra'], fundamento: c.fundamento ?? '', calculado: true };
+    return { c, version, bruto: BigInt(0), minimoTrasDescuento: null, admiteDescuento: false, desglose: ['no se cobra'], pasos: [{ tipo: 'noCobrar', texto: 'no se cobra', importe: 0 }], fundamento: c.fundamento ?? '', calculado: true };
   }
   const apartado = version.apartados[c.apartado];
   const reglaDe = version.apartados[c.escala ?? c.apartado];
   if (!apartado || !reglaDe) return vacio(`el apartado ${c.escala ?? c.apartado} no está en el catálogo (${version.id})`);
 
   const desglose: string[] = [];
+  const pasos: PasoCalculo[] = [];
+  const paso = (tipo: PasoCalculo['tipo'], texto: string, importe: Micro, detalle?: string[]) => {
+    desglose.push(texto);
+    pasos.push({ tipo, texto, importe: euros(importe), ...(detalle ? { detalle } : {}) });
+  };
   let baseAplicada = c.base ?? null;
   if (c.basePct != null && c.basePct !== 100 && baseAplicada != null) {
     baseAplicada = euros(pct(micro(baseAplicada), c.basePct));
@@ -182,47 +216,48 @@ function calcularConcepto(cat: CatalogoArancel, fecha: string, c: ConceptoMinuta
   const r = aplicarRegla(reglaDe.regla, { base: baseAplicada, unidades: c.unidades, importePactado: c.importePactado }, (id) => version.apartados[id]?.regla);
   for (const a of r.avisos) avisos.push(`${c.concepto} (${c.apartado}): ${a}`);
   if (!r.calculado) {
-    return { c, version, bruto: BigInt(0), minimoTrasDescuento: null, admiteDescuento: false, desglose: r.desglose, fundamento: apartado.fundamento, calculado: false };
+    return { c, version, bruto: BigInt(0), minimoTrasDescuento: null, admiteDescuento: false, desglose: r.desglose, pasos: [], fundamento: apartado.fundamento, calculado: false };
   }
   desglose.push(...r.desglose);
   let imp = r.importe;
+  pasos.push({ tipo: 'regla', texto: `${apartado.nombre ?? `apartado ${c.escala ?? c.apartado}`}${baseAplicada != null ? ` sobre ${eur(micro(baseAplicada))}${c.basePct != null && c.basePct !== 100 ? ` (el ${c.basePct} % de ${eur(micro(c.base!))})` : ''}` : ''}`, importe: euros(imp), detalle: r.desglose });
 
   if (c.reduccionPct) {
     const red = pct(imp, c.reduccionPct);
     imp -= red;
-    desglose.push(`reducción del ${c.reduccionPct} %: −${eur(red, 6)}`);
+    paso('reduccion', `reducción del ${c.reduccionPct} %: −${eur(red, 6)}`, imp);
   }
   if (apartado.rebaja && version.rebajaPct && !c.sinRebaja) {
     const reb = pct(imp, version.rebajaPct);
     imp -= reb;
-    desglose.push(`rebaja del ${version.rebajaPct} %${version.fundamentoRebaja ? ` (${version.fundamentoRebaja})` : ''}: −${eur(reb, 6)}`);
+    paso('rebaja', `rebaja del ${version.rebajaPct} %${version.fundamentoRebaja ? ` (${version.fundamentoRebaja})` : ''}: −${eur(reb, 6)}`, imp);
   }
   if (c.factor != null && c.factor !== 1) {
     imp = por(imp, c.factor);
-    desglose.push(`× ${String(c.factor).replace('.', ',')}: ${eur(imp, 6)}`);
+    paso('factor', `× ${String(c.factor).replace('.', ',')}: ${eur(imp, 6)}`, imp);
   }
   if (apartado.porParte && c.partes != null && c.partes > 1) {
     imp = veces(imp, c.partes);
-    desglose.push(`× ${c.partes} partes: ${eur(imp, 6)}`);
+    paso('partes', `× ${c.partes} partes: ${eur(imp, 6)}`, imp);
   }
   if (c.restar) {
     const antes = imp;
     imp = max(BigInt(0), imp - micro(c.restar));
-    desglose.push(`menos ${eur(micro(c.restar), 6)}: ${eur(imp, 6)}`);
+    paso('restar', `menos ${eur(micro(c.restar), 6)}: ${eur(imp, 6)}`, imp);
     if (antes < micro(c.restar)) avisos.push(`${c.concepto}: lo que queda tras restar ${eur(micro(c.restar))} sería negativo; se deja en 0 €.`);
   }
   if (c.minimo != null && imp < micro(c.minimo)) {
     imp = micro(c.minimo);
-    desglose.push(`por debajo del mínimo: se cobra el mínimo, ${eur(imp, 6)}`);
+    paso('minimo', `por debajo del mínimo: se cobra el mínimo, ${eur(imp, 6)}`, imp);
   }
   if (c.maximo != null && imp > micro(c.maximo)) {
     imp = micro(c.maximo);
-    desglose.push(`por encima del máximo: se cobra el máximo, ${eur(imp, 6)}`);
+    paso('maximo', `por encima del máximo: se cobra el máximo, ${eur(imp, 6)}`, imp);
   }
   const n = c.veces ?? 1;
   if (n !== 1) {
     imp = veces(imp, n);
-    desglose.push(`× ${n}: ${eur(imp, 6)}`);
+    paso('veces', `× ${n}: ${eur(imp, 6)}`, imp);
   }
   return {
     c,
@@ -231,9 +266,16 @@ function calcularConcepto(cat: CatalogoArancel, fecha: string, c: ConceptoMinuta
     minimoTrasDescuento: c.minimoTrasDescuento && c.minimo != null ? veces(micro(c.minimo), n) : null,
     admiteDescuento: apartado.descuento !== false,
     desglose,
+    pasos,
     fundamento: c.fundamento ?? apartado.fundamento,
     calculado: true,
   };
+}
+
+/** Añade un paso a una línea ya calculada (especiales, descuento). */
+function marcar(i: Interna, tipo: PasoCalculo['tipo'], texto: string, importe: Micro): void {
+  i.desglose.push(texto);
+  i.pasos.push({ tipo, texto, importe: euros(importe) });
 }
 
 /** Coincide el apartado con un prefijo de absorción («4» absorbe 4.1, 4.2…; «*», todo). */
@@ -258,15 +300,15 @@ function aplicarEspeciales(cat: CatalogoArancel, encargo: EncargoMinuta, interna
         if (e.reduccionPct) {
           const red = pct(imp, e.reduccionPct);
           imp -= red;
-          i.desglose.push(`${e.nombre}: reducción del ${e.reduccionPct} %: −${eur(red, 6)}`);
+          marcar(i, 'especial', `${e.nombre}: reducción del ${e.reduccionPct} %: −${eur(red, 6)}`, imp);
         }
         if (e.minimo != null && imp < micro(e.minimo)) {
           imp = micro(e.minimo);
-          i.desglose.push(`${e.nombre}: mínimo de ${eur(imp, 6)}`);
+          marcar(i, 'especial', `${e.nombre}: mínimo de ${eur(imp, 6)}`, imp);
         }
         if (e.maximo != null && imp > micro(e.maximo)) {
           imp = micro(e.maximo);
-          i.desglose.push(`${e.nombre}: máximo de ${eur(imp, 6)}`);
+          marcar(i, 'especial', `${e.nombre}: máximo de ${eur(imp, 6)}`, imp);
         }
         i.bruto = imp;
         i.c = { ...i.c, especial: e.id };
@@ -276,7 +318,7 @@ function aplicarEspeciales(cat: CatalogoArancel, encargo: EncargoMinuta, interna
       if (absorbe.length && absorbido(i.c.apartado, absorbe)) {
         i.bruto = BigInt(0);
         i.minimoTrasDescuento = null;
-        i.desglose.push(`incluido en «${e.nombre}» (por todos los conceptos)`);
+        marcar(i, 'incluido', `incluido en «${e.nombre}» (por todos los conceptos)`, BigInt(0));
         i.c = { ...i.c, especial: e.id };
       }
     }
@@ -300,6 +342,7 @@ function aplicarEspeciales(cat: CatalogoArancel, encargo: EncargoMinuta, interna
         minimoTrasDescuento: null,
         admiteDescuento: true,
         desglose,
+        pasos: [{ tipo: 'especial', texto: e.nombre, importe: euros(imp), detalle: desglose }],
         fundamento: e.fundamento,
         calculado: true,
       });
@@ -318,6 +361,7 @@ function aplicarEspeciales(cat: CatalogoArancel, encargo: EncargoMinuta, interna
           minimoTrasDescuento: null,
           admiteDescuento: true,
           desglose: [`la suma de ${eur(total, 6)} se lleva al ${ajuste < BigInt(0) ? 'máximo' : 'mínimo'} de ${eur(total + ajuste, 6)}: ${ajuste < BigInt(0) ? '' : '+'}${eur(ajuste, 6)}`],
+          pasos: [{ tipo: 'ajuste', texto: `la suma de ${eur(total, 6)} se lleva al ${ajuste < BigInt(0) ? 'máximo' : 'mínimo'} de ${eur(total + ajuste, 6)}`, importe: euros(ajuste) }],
           fundamento: e.fundamento,
           calculado: true,
         });
@@ -387,7 +431,7 @@ export function calcularMinuta(cat: CatalogoArancel, encargo: EncargoMinuta): Mi
     let neto = d ? i.bruto - pct(i.bruto, d) : i.bruto;
     if (i.minimoTrasDescuento != null && neto < i.minimoTrasDescuento) neto = min(i.bruto, i.minimoTrasDescuento);
     const desc = i.bruto - neto;
-    if (desc) i.desglose.push(`descuento del ${d} %: −${eur(desc, 6)}`);
+    if (desc) marcar(i, 'descuento', `descuento del ${d} %: −${eur(desc, 6)}`, neto);
     brutos.push(i.bruto);
     netos.push(neto);
     lineas.push({
@@ -399,6 +443,7 @@ export function calcularMinuta(cat: CatalogoArancel, encargo: EncargoMinuta): Mi
       descuento: euros(desc),
       importe: euros(neto),
       desglose: i.desglose,
+      pasos: i.pasos,
       fundamento: i.fundamento,
       traza: { cifras: i.version?.id ?? null, fila: i.c.fila ?? null, especial: i.c.especial ?? null, conmutadores: i.c.conmutadores ?? [], reglas: i.c.reglas ?? [] },
       calculado: i.calculado,

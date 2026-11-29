@@ -360,6 +360,14 @@ describe('reglas condicionales sobre los hechos del caso', () => {
     expect(nose.avisos.join(' ')).toMatch(/falta saber «¿Es vivienda\?»/);
     expect(nose.faltan).toContain('esVivienda');
   });
+  it('los pasos del cálculo salen como datos, con el importe tras cada paso (para el simulador)', () => {
+    const si = del('0510', { bases: { valor: 200000 }, valores: { esVivienda: true } });
+    const l = calcularMinuta(CAT, { fecha: F, conceptos: si.conceptos, descuentoPct: 10 }).lineas[0];
+    expect(l.pasos.map((p) => p.tipo)).toEqual(['regla', 'reduccion', 'rebaja', 'descuento']);
+    expect(l.pasos.map((p) => p.importe)).toEqual([358.435226, 268.826419, 255.385098, 229.846588]);
+    expect(l.pasos[0].detalle?.length).toBeGreaterThan(0);
+    expect(l.pasos.at(-1)!.importe).toBe(l.importe);
+  });
   it('VPO: todas las condiciones → especial por todos los conceptos', () => {
     const e = del('0510', { bases: { valor: 120000 }, valores: { esVivienda: true, vpoPrimeraTransmision: true, m2Utiles: 85 } });
     expect(e.especiales.map((x) => x.id)).toEqual(['VPO_90M2_PRUEBA']);
