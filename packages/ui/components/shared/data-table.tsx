@@ -922,10 +922,10 @@ export function DataTable<TData, TValue>({
             onClick={() => handlePageChange(pageIndex - 1)}
             disabled={!canPrev}
           >
-            Anterior
+            {t("ui.dataTable.anterior")}
           </Button>
           <span className="text-sm text-foreground-muted">
-            Página {pageIndex + 1} de {totalPages}
+            {t("ui.dataTable.paginaDe", { n: String(pageIndex + 1), total: String(totalPages) })}
           </span>
           <Button
             variant="outline"
@@ -933,7 +933,7 @@ export function DataTable<TData, TValue>({
             onClick={() => handlePageChange(pageIndex + 1)}
             disabled={!canNext}
           >
-            Siguiente
+            {t("ui.dataTable.siguiente")}
           </Button>
         </div>
       </div>

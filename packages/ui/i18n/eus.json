@@ -749,6 +749,9 @@
       "sinAsignar": "Esleitu gabe"
     },
     "dataTable": {
+      "anterior": "Aurrekoa",
+      "siguiente": "Hurrengoa",
+      "paginaDe": "{n}. orria / {total}",
       "searchPlaceholder": "Bilatu...",
       "showing": "Erakusten {start}-{end} ({total}-tik)",
       "rowsPerPage": "Errenkadak orriko",

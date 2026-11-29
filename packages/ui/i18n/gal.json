@@ -749,6 +749,9 @@
       "sinAsignar": "Sen asignar"
     },
     "dataTable": {
+      "anterior": "Anterior",
+      "siguiente": "Seguinte",
+      "paginaDe": "Páxina {n} de {total}",
       "searchPlaceholder": "Buscar...",
       "showing": "Mostrando {start}-{end} de {total}",
       "rowsPerPage": "Filas por páxina",

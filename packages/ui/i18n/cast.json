@@ -750,6 +750,9 @@
       "sinAsignar": "Sin asignar"
     },
     "dataTable": {
+      "anterior": "Anterior",
+      "siguiente": "Siguiente",
+      "paginaDe": "Página {n} de {total}",
       "searchPlaceholder": "Buscar...",
       "showing": "Mostrando {start}-{end} de {total}",
       "rowsPerPage": "Filas por página",
