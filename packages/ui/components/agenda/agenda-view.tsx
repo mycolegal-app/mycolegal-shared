@@ -11,6 +11,7 @@ import esLocale from "@fullcalendar/core/locales/es";
 import caLocale from "@fullcalendar/core/locales/ca";
 import euLocale from "@fullcalendar/core/locales/eu";
 import glLocale from "@fullcalendar/core/locales/gl";
+import { cabeceraDia, diaLista, tablaSiFaltaIntl, tituloRango as tituloDelRango } from "./fechas-calendario";
 import type { EventContentArg } from "@fullcalendar/core";
 import { pedirConCacheDeSesion } from "../../lib/cache-sesion";
 import {
@@ -284,6 +285,9 @@ export function AgendaView({ apiBase = "/api", capacidades }: AgendaViewProps) {
   const { t, language } = useI18n();
   // 28-nov-2026: días, meses y botones del calendario en el idioma del usuario (antes, siempre castellano).
   const calLocale = language === "CAT" || language === "VAL" ? caLocale : language === "EUS" ? euLocale : language === "GAL" ? glLocale : esLocale;
+  // 30-nov-2026: si el navegador no sabe el idioma (Chrome no trae euskera), FullCalendar pintaba días y meses en
+  // inglés. Entonces las fechas salen de una tabla propia (fechas-calendario.ts).
+  const tablaFechas = typeof window === "undefined" ? null : tablaSiFaltaIntl(calLocale.code);
   const router = useRouter();
   const calendarRef = useRef<FullCalendar | null>(null);
   // El `<input type="date">` ya no se ve: lo dispara el icono de la
@@ -1770,6 +1774,9 @@ export function AgendaView({ apiBase = "/api", capacidades }: AgendaViewProps) {
           plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin]}
           initialView="timeGridWeek"
           locale={calLocale}
+          dayHeaderContent={tablaFechas ? (arg) => cabeceraDia(tablaFechas, arg.date, arg.view.type) : undefined}
+          listDayFormat={tablaFechas ? (arg) => diaLista(tablaFechas, new Date(arg.date.year, arg.date.month, arg.date.day)) : undefined}
+          listDaySideFormat={tablaFechas ? false : undefined}
           nowIndicator
           firstDay={1}
           height="100%"
@@ -1832,7 +1839,7 @@ export function AgendaView({ apiBase = "/api", capacidades }: AgendaViewProps) {
             // la vista que marca como activa salen de aquí, que es el único
             // punto por el que pasan todos los cambios (flechas, "hoy", clicar
             // el número de un día, ir a una fecha…).
-            setTituloRango(info.view.title);
+            setTituloRango(tablaFechas ? tituloDelRango(tablaFechas, info.start, info.end, info.view.type) : info.view.title);
             setVista(info.view.type);
             // `info.start` es el primer día del rango visible; en la mensual
             // puede caer en el mes anterior, así que se toma la fecha que
