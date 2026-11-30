@@ -2,7 +2,8 @@
 //
 // FullCalendar formatea con Intl del navegador, y Google Chrome no trae euskera: con `locale: eu` las cabeceras salían
 // «Mon 11/30» y el rango en inglés (comprobado por Lanzamiento con el Chrome del Mac y con el Chromium de Playwright).
-// Si Intl devuelve el mes de diciembre en inglés para ese idioma, la agenda pinta sus fechas con estas tablas. Se
+// Si Intl no devuelve el mes de diciembre EN ese idioma (sale inglés o el castellano de respaldo), la agenda pinta sus
+// fechas con estas tablas. Se
 // detecta en el navegador, no se da por hecho: donde Intl sí sabe el idioma, se sigue usando FullCalendar tal cual.
 
 interface Tabla {
@@ -49,8 +50,10 @@ export function tablaSiFaltaIntl(codigo: string): Tabla | null {
   let sabe = cache.get(codigo);
   if (sabe === undefined) {
     try {
+      // Se comprueba que salga EL idioma pedido, no que no salga inglés: un navegador sin euskera puede caer en su
+      // idioma de respaldo (castellano en un Chrome español: «lun», «dic.»), no sólo en inglés.
       const dic = new Date(Date.UTC(2026, 11, 15, 12));
-      sabe = !new Intl.DateTimeFormat(codigo, { month: "short", timeZone: "UTC" }).format(dic).toLowerCase().startsWith("dec");
+      sabe = new Intl.DateTimeFormat(codigo, { month: "long", timeZone: "UTC" }).format(dic).toLowerCase() === tabla.mesesLargos[11];
     } catch {
       sabe = false;
     }
