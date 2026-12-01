@@ -1806,6 +1806,9 @@ export function AgendaView({ apiBase = "/api", capacidades }: AgendaViewProps) {
           // rango; el formato es el de la agenda de papel.
           displayEventEnd
           eventTimeFormat={{ hour: "2-digit", minute: "2-digit", hour12: false }}
+          // Eje de horas de Día/Semana a 24 h («07:00»), como los eventos: sin esto FullCalendar
+          // pinta «7am … 1pm» en euskera y gallego (sus locales no fijan el formato de hora).
+          slotLabelFormat={{ hour: "2-digit", minute: "2-digit", hour12: false }}
           dayMaxEvents
           // #185 (Etapa 3) — el horario de firma sombrea las horas laborables;
           // lo libre = hueco. Acota la franja visible al horario configurado.
