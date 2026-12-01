@@ -216,7 +216,7 @@ export const CATALOGO_BOE: CatalogoArancel = {
       actos: ['1701'],
       regimen: 'POLIZAS',
       conceptos: [{ apartado: 'P.LARGO', concepto: 'Intervención de póliza', base: 'importe', minimo: 12.020242 }],
-      conmutadores: ['POLIZAS_ESCALA'],
+      conmutadores: ['POLIZAS_ESCALA', 'POLIZAS_DESDOBLADAS'],
       fundamento: 'prueba',
     },
   ],
@@ -262,6 +262,16 @@ export const CATALOGO_BOE: CatalogoArancel = {
         { codigo: 'ESCALADO', etiqueta: 'Escalado del despacho', efecto: { escala: 'PB' } },
       ],
       porDefecto: 'ESCALADO',
+    },
+    {
+      id: 'POLIZAS_DESDOBLADAS',
+      pregunta: '¿Cómo se reparte la póliza desdoblada?',
+      ambito: { actos: ['1701'] },
+      opciones: [
+        { codigo: 'DG', etiqueta: 'DG: la entidad, el 1.1.h; el adherente, el resto', efecto: {}, aviso: 'La STS 1299/2026 dice otra cosa.' },
+        { codigo: 'TS', etiqueta: 'TS: cada notario, por sus partes', efecto: {} },
+      ],
+      porDefecto: 'DG',
     },
     {
       id: 'REBAJA_N2',

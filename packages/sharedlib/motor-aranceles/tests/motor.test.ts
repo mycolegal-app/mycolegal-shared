@@ -266,6 +266,35 @@ describe('pólizas', () => {
     const adh = del('1701', hechosPoliza({ reparto: 'DESDOBLADA', lado: 'ADHERENTE' }));
     expect(calcularMinuta(CAT, { fecha: F, conceptos: adh.conceptos }).lineas[0].importe).toBe(360.101215);
   });
+  it('desdoblada con el criterio del TS: cada notario, la escala por sus partes; sin el dato, no se presume', () => {
+    const TS: Politica = { conmutadores: { POLIZAS_DESDOBLADAS: 'TS', POLIZAS_ESCALA: 'DECRETO' } };
+    // Decreto por parte: 150.000 × 1,5 ‰ = 225 € por parte. 50/50 → 225 € cada uno; 1 de 3 → 225 €; 2 de 3 → 450 €.
+    const mitad = del('1701', hechosPoliza({ reparto: 'DESDOBLADA', partesAnteNotario: 1 }), TS);
+    expect(mitad.conmutadores).toContainEqual({ id: 'POLIZAS_DESDOBLADAS', opcion: 'TS', porDefecto: false });
+    expect(calcularMinuta(CAT, { fecha: F, conceptos: mitad.conceptos }).lineas[0].importe).toBe(225);
+    const dos = del('1701', hechosPoliza({ partes: 3, reparto: 'DESDOBLADA', lado: 'ENTIDAD', partesAnteNotario: 2 }), TS);
+    expect(calcularMinuta(CAT, { fecha: F, conceptos: dos.conceptos }).lineas[0].importe).toBe(450);
+    expect(dos.conceptos[0].restar ?? null).toBeNull();
+    // Escalado del despacho (no es por parte): la parte proporcional de la póliza única, 390,15… × 1/2.
+    const esc = del('1701', hechosPoliza({ reparto: 'DESDOBLADA', partesAnteNotario: 1 }), { conmutadores: { POLIZAS_DESDOBLADAS: 'TS' } });
+    expect(calcularMinuta(CAT, { fecha: F, conceptos: esc.conceptos }).lineas[0].importe).toBe(195.07591);
+    expect(esc.avisos.join(' ')).toMatch(/proporcional/);
+    // Sin saber cuántas partes firman ante él: el concepto no entra y la minuta lo pide.
+    const sin = del('1701', hechosPoliza({ reparto: 'DESDOBLADA', lado: 'ADHERENTE' }), TS);
+    expect(sin.conceptos).toHaveLength(0);
+    expect(sin.faltan).toContain('partesAnteNotario');
+    expect(sin.avisos.join(' ')).toMatch(/cuántas partes/);
+    // La ratificación sigue en el 1.1.h, y una póliza no desdoblada no cambia.
+    const rat = del('1701', hechosPoliza({ reparto: 'RATIFICACION' }), TS);
+    expect(rat.conceptos[0].apartado).toBe('1.1.h');
+    expect(calcularMinuta(CAT, { fecha: F, conceptos: del('1701', hechosPoliza(), TS).conceptos }).lineas[0].importe).toBe(450);
+  });
+  it('desdoblada: sin elegir, el criterio DG, con su aviso', () => {
+    const e = del('1701', hechosPoliza({ reparto: 'DESDOBLADA', lado: 'ADHERENTE', partesAnteNotario: 1 }));
+    expect(e.conmutadores).toContainEqual({ id: 'POLIZAS_DESDOBLADAS', opcion: 'DG', porDefecto: true });
+    expect(calcularMinuta(CAT, { fecha: F, conceptos: e.conceptos }).lineas[0].importe).toBe(360.101215);
+    expect(e.avisos.join(' ')).toMatch(/STS 1299\/2026/);
+  });
   it('desdoblada pequeña: nunca negativa, y el mínimo de intervención', () => {
     const adh = del('1701', hechosPoliza({ importe: 1000, reparto: 'DESDOBLADA', lado: 'ADHERENTE' }));
     const m = calcularMinuta(CAT, { fecha: F, conceptos: adh.conceptos });

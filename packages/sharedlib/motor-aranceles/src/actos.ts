@@ -6,7 +6,7 @@ import type { CatalogoArancel, ConceptoFila, Conmutador, Efecto, FilaActo } from
 import { cifrasVigentes, filaDelActo } from './catalogo';
 import type { ConceptoMinuta, EspecialAplicado } from './minuta';
 import { anyosOFraccion, masDeAnyos } from './fechas';
-import { conceptosDePoliza, type HechosPoliza } from './polizas';
+import { conceptosDePoliza, CONMUTADOR_DESDOBLADAS, type CriterioDesdoblada, type HechosPoliza } from './polizas';
 import { evaluar, describir, type ValorHecho } from './condiciones';
 import type { Condicion, DefHecho, ReglaFila } from './catalogo';
 
@@ -284,7 +284,11 @@ export function conceptosDelActo(
   });
   if ((fila.regimen ?? 'NOTARIOS') === 'POLIZAS') {
     if (!h.poliza) avisos.push(`${fila.id}: es una póliza y faltan sus hechos (importe, plazo, partes).`);
-    else conceptos = conceptosDePoliza(cat, conceptos, h.poliza, args.fecha, conceptos[0]?.escala ?? null, avisos);
+    else {
+      const cd = cat.conmutadores.find((x) => x.id === CONMUTADOR_DESDOBLADAS);
+      const desdoblada: CriterioDesdoblada = cd && opcionDe(cd, politica).codigo === 'TS' ? 'TS' : 'DG';
+      conceptos = conceptosDePoliza(cat, conceptos, h.poliza, args.fecha, conceptos[0]?.escala ?? null, avisos, { desdoblada, faltan: faltanTodos });
+    }
   }
   (fila.adicionales ?? []).forEach((cf, ix) => {
     for (let c of conceptoDeFila(cf, fila, h, grupo, avisos, defs, faltanTodos)) {

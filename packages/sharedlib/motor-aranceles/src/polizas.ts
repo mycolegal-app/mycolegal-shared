@@ -4,8 +4,12 @@
  *   - plazo: CORTO si vence dentro de los seis meses siguientes a la póliza; si no, LARGO;
  *   - garantes: CON si hay fiadores o pignorantes;
  *   - escala: la del Decreto (por parte contratante) o el escalado del despacho, según el conmutador POLIZAS_ESCALA;
- *   - reparto de la desdoblada (RSN 8-10-2014, 31-3-2015, 3-5-2016): el notario de la entidad cobra el 1.1.h del
- *     RD 1426/1989; el del adherente, el arancel de la póliza única menos eso. La ratificación, el 1.1.h (RSN 21-3-2022).
+ *   - reparto de la desdoblada, según el conmutador POLIZAS_DESDOBLADAS:
+ *       DG (RSN 8-10-2014, 31-3-2015, 3-5-2016): el notario de la entidad cobra el 1.1.h del RD 1426/1989; el del
+ *         adherente, el arancel de la póliza única menos eso;
+ *       TS (STS, Sala 3.ª, 1299/2026, de 23-11-2026): cada notario cobra la escala por las partes que firman ante él,
+ *         sin restar nada. Si la escala no es por parte (escalado del despacho), la parte proporcional de la póliza única.
+ *     La ratificación, el 1.1.h (RSN 21-3-2022), con cualquiera de los dos criterios.
  * Los apartados se buscan por convención de nombre en el régimen POLIZAS: `<escala>.<PLAZO>.<GARANTES>` y, si no
  * existe, `<escala>.<PLAZO>` (p. ej. «P.LARGO», «PB.LARGO.CON»).
  */
@@ -14,6 +18,9 @@ import { cifrasVigentes } from './catalogo';
 import type { ConceptoMinuta } from './minuta';
 
 export type RepartoPoliza = 'TOTAL' | 'DESDOBLADA' | 'RATIFICACION';
+/** Criterio de reparto de la desdoblada (conmutador POLIZAS_DESDOBLADAS). */
+export type CriterioDesdoblada = 'DG' | 'TS';
+export const CONMUTADOR_DESDOBLADAS = 'POLIZAS_DESDOBLADAS';
 
 export interface HechosPoliza {
   importe: number;
@@ -24,8 +31,10 @@ export interface HechosPoliza {
   /** Partes contratantes (comparecientes más entidades). */
   partes?: number;
   reparto?: RepartoPoliza;
-  /** En una desdoblada, de qué lado es este notario. */
+  /** En una desdoblada, de qué lado es este notario (criterio DG). */
   lado?: 'ENTIDAD' | 'ADHERENTE';
+  /** En una desdoblada, cuántas de las `partes` firman ante este notario (criterio TS). */
+  partesAnteNotario?: number;
   /** Desplazamiento del notario (RD 1251/1997 DA única 1.2.º). */
   desplazamiento?: boolean;
 }
@@ -53,7 +62,9 @@ export function conceptosDePoliza(
   fecha: string,
   prefijo: string | null,
   avisos: string[],
+  opciones: { desdoblada?: CriterioDesdoblada; faltan?: Set<string> } = {},
 ): ConceptoMinuta[] {
+  const criterio = opciones.desdoblada ?? 'DG';
   const version = cifrasVigentes(cat, 'POLIZAS', fecha);
   const notarios = cifrasVigentes(cat, 'NOTARIOS', fecha);
   const { plazo, aviso } = plazoPoliza(h, fecha);
@@ -81,6 +92,30 @@ export function conceptosDePoliza(
       continue;
     }
     const base: ConceptoMinuta = { ...c, apartado, escala: null, base: h.importe, partes: h.partes ?? null, regimen: 'POLIZAS' };
+    if (reparto === 'DESDOBLADA' && criterio === 'TS') {
+      const ante = h.partesAnteNotario;
+      const porParte = !!version?.apartados[apartado]?.porParte;
+      const total = h.partes;
+      // Sin el dato no se presume ningún reparto: el concepto no entra y la minuta pide el hecho.
+      if (ante == null || !(ante >= 1)) {
+        opciones.faltan?.add('partesAnteNotario');
+        avisos.push(`Póliza desdoblada (criterio del TS): falta saber cuántas partes firman ante este notario; sin ese dato no se incluye «${c.concepto}».`);
+        continue;
+      }
+      if (!porParte && !(total != null && total >= ante)) {
+        opciones.faltan?.add('partes');
+        avisos.push(`Póliza desdoblada (criterio del TS): la escala «${apartado}» no es por parte y falta el total de partes de la póliza para repartirla; sin ese dato no se incluye «${c.concepto}».`);
+        continue;
+      }
+      const fundamento = `${c.fundamento ?? ''}; STS, Sala 3.ª, 1299/2026, de 23-11-2026: cada notario, la escala por las partes que firman ante él`.replace(/^; /, '');
+      const concepto = `${c.concepto} (desdoblada, ${ante} ${ante === 1 ? 'parte' : 'partes'} ante este notario)`;
+      if (porParte) salida.push({ ...base, partes: ante, concepto, fundamento });
+      else {
+        avisos.push(`Póliza desdoblada (criterio del TS): la escala «${apartado}» no es por parte; se cobra la parte proporcional (${ante} de ${total}) de la póliza única.`);
+        salida.push({ ...base, partes: total, factor: ante / total!, concepto, fundamento });
+      }
+      continue;
+    }
     if (reparto === 'RATIFICACION' || (reparto === 'DESDOBLADA' && h.lado === 'ENTIDAD')) {
       salida.push({
         apartado: '1.1.h',
