@@ -280,11 +280,16 @@ export function urlContactosNotaria(origen: string): string {
   return `${origen.replace(/^(https?:\/\/)[^.]+/, "$1notaria")}/contactos`;
 }
 
+// 30-nov-2026: los locales de FullCalendar en euskera y catalán no traen los textos de la cabecera (oculta a la vista,
+// pero se lee) de la vista Lista ni el «cerrar» del popover: salían «Time / Event / Close» en inglés. Se completan aquí.
+const caLocaleCompleto = { ...caLocale, timeHint: "Hora", eventHint: "Esdeveniment", closeHint: "Tanca" };
+const euLocaleCompleto = { ...euLocale, timeHint: "Ordua", eventHint: "Ekitaldia", closeHint: "Itxi" };
+
 export function AgendaView({ apiBase = "/api", capacidades }: AgendaViewProps) {
   const conExpedientes = capacidades?.expedientes ?? true;
   const { t, language } = useI18n();
   // 28-nov-2026: días, meses y botones del calendario en el idioma del usuario (antes, siempre castellano).
-  const calLocale = language === "CAT" || language === "VAL" ? caLocale : language === "EUS" ? euLocale : language === "GAL" ? glLocale : esLocale;
+  const calLocale = language === "CAT" || language === "VAL" ? caLocaleCompleto : language === "EUS" ? euLocaleCompleto : language === "GAL" ? glLocale : esLocale;
   // 30-nov-2026: si el navegador no sabe el idioma (Chrome no trae euskera), FullCalendar pintaba días y meses en
   // inglés. Entonces las fechas salen de una tabla propia (fechas-calendario.ts).
   const tablaFechas = typeof window === "undefined" ? null : tablaSiFaltaIntl(calLocale.code);
