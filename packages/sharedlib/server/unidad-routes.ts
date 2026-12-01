@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { extractText } from '@mycolegal-app/text-extract';
+import { appsConcedidas } from './unidad-apps';
 
 /**
  * Factory con TODA la lógica de la Unidad de Red (`DriveNode`) — dominio +
@@ -64,6 +65,11 @@ export interface UnidadAuth {
    * Unidad interna. Ausente ⇒ comportamiento legacy intacto. Ver `PartnerScope`.
    */
   partnerScope?: PartnerScope;
+  /**
+   * Apps CONCEDIDAS al usuario (Carles, 1-dic-2026). Presente ⇒ las carpetas gestionadas por otra app no se ven.
+   * `null`/ausente ⇒ sin filtro (administrador de la org, superadmin, llamadas internas). Lo rellena el factory.
+   */
+  apps?: ReadonlySet<string> | null;
 }
 
 export interface UnidadStorage {
@@ -281,9 +287,15 @@ export function createUnidadRoutes(deps: UnidadDeps) {
 
   /** Fragmento `where` Prisma para filtrar por visibilidad (admin ve todo). */
   function visibilityWhere(auth: UnidadAuth): Record<string, unknown> {
-    if (isOrgAdmin(auth)) return { trashedAt: null };
-    return { trashedAt: null, OR: [{ visibility: 'ORG' }, { ownerUserId: auth.authUserId }] };
+    // Carpetas de cada app sólo para quien la tiene concedida (ver `unidad-apps.ts`).
+    const deApps = auth.apps ? [{ OR: [{ managedBy: null }, { managedBy: { in: [...auth.apps] } }] }] : [];
+    if (isOrgAdmin(auth)) return { trashedAt: null, ...(deApps.length ? { AND: deApps } : {}) };
+    return { trashedAt: null, OR: [{ visibility: 'ORG' }, { ownerUserId: auth.authUserId }], ...(deApps.length ? { AND: deApps } : {}) };
   }
+
+  /** El mismo filtro sin el de apps: el ORIGINAL de un enlace visible se puede abrir aunque sea de otra app (el Word
+   *  de Redactor colgado en la carpeta del expediente de Notaría). */
+  const sinFiltroApps = (auth: UnidadAuth): UnidadAuth => ({ ...auth, apps: null });
 
   // ---- Modo partner ("Área de archivos") -----------------------------------
 
@@ -380,7 +392,7 @@ export function createUnidadRoutes(deps: UnidadDeps) {
     if (!ids.length) return new Map();
     const targets = await prisma.driveNode.findMany({
       where: {
-        ...scopeWhere(auth),
+        ...scopeWhere(sinFiltroApps(auth)),
         // Se quita el `trashedAt: null` del scope: un original en la papelera se
         // enseña como tal, no como roto.
         trashedAt: undefined,
@@ -429,7 +441,7 @@ export function createUnidadRoutes(deps: UnidadDeps) {
         : { ok: false, res: errorResponse('NOT_FOUND', 'Fichero no encontrado', 404) };
     }
     const file = await prisma.driveNode.findFirst({
-      where: { ...scopeWhere(auth), id: node.linkToNodeId, orgId: node.orgId, type: 'FILE', linkToNodeId: null },
+      where: { ...scopeWhere(sinFiltroApps(auth)), id: node.linkToNodeId, orgId: node.orgId, type: 'FILE', linkToNodeId: null },
     });
     if (!file?.gcsPath) {
       return {
@@ -737,12 +749,11 @@ export function createUnidadRoutes(deps: UnidadDeps) {
       createdAt: new Date().toISOString(),
     };
 
-    // Área "Documentos [org]": TODAS las raíces gestionadas de la org (read-only,
-    // pobladas por las apps vía `storeFile`). A diferencia de archivo, no se
-    // filtra por apps de la sesión: cualquier host muestra todas.
+    // Área "Documentos [org]": las raíces gestionadas de la org (read-only, pobladas por las apps vía `storeFile`), de
+    // las apps que el usuario tiene CONCEDIDAS (1-dic-2026; antes cualquier host las mostraba todas).
     if (parentId === 'DOCUMENTS') {
       const managedRoots = await prisma.driveNode.findMany({
-        where: { orgId: auth.orgId, parentId: null, managedBy: { not: null }, trashedAt: null },
+        where: { orgId: auth.orgId, parentId: null, managedBy: auth.apps ? { in: [...auth.apps] } : { not: null }, trashedAt: null },
         orderBy: { name: 'asc' },
       });
       return successResponse({
@@ -1432,23 +1443,27 @@ export function createUnidadRoutes(deps: UnidadDeps) {
   const permRead = deps.permissions?.read ?? 'unidad:read';
   const permWrite = deps.permissions?.write ?? 'unidad:write';
 
+  // Las apps concedidas al usuario, una vez por petición (ver `unidad-apps.ts`). En modo partner no se aplica.
+  const conApps = (h: UnidadHandler): UnidadHandler => async (req, ctx) =>
+    h(req, ctx.auth.partnerScope ? ctx : { ...ctx, auth: { ...ctx.auth, apps: await appsConcedidas() } });
+
   // Handlers ya envueltos por el wrapper de permisos del host.
   const wrapped = {
-    list: withPermission(permRead)(listHandler),
-    search: withPermission(permRead)(searchHandler),
-    read: withPermission(permRead)(readHandler),
-    resumir: withPermission(permRead)(resumirHandler),
-    incorporarCorpus: withPermission(permWrite)(corpusIngestHandler),
-    folder: withPermission(permWrite)(folderHandler),
-    uploadUrl: withPermission(permWrite)(uploadUrlHandler),
-    confirm: withPermission(permWrite)(confirmHandler),
-    trash: withPermission(permRead)(trashHandler),
-    download: withPermission(permRead)(downloadHandler),
-    nodePatch: withPermission(permWrite)(nodePatchHandler),
-    nodeDelete: withPermission(permWrite)(nodeDeleteHandler),
-    versionsGet: withPermission(permRead)(versionsGetHandler),
-    versionsPost: withPermission(permWrite)(versionsPostHandler),
-    restore: withPermission(permWrite)(restoreHandler),
+    list: withPermission(permRead)(conApps(listHandler)),
+    search: withPermission(permRead)(conApps(searchHandler)),
+    read: withPermission(permRead)(conApps(readHandler)),
+    resumir: withPermission(permRead)(conApps(resumirHandler)),
+    incorporarCorpus: withPermission(permWrite)(conApps(corpusIngestHandler)),
+    folder: withPermission(permWrite)(conApps(folderHandler)),
+    uploadUrl: withPermission(permWrite)(conApps(uploadUrlHandler)),
+    confirm: withPermission(permWrite)(conApps(confirmHandler)),
+    trash: withPermission(permRead)(conApps(trashHandler)),
+    download: withPermission(permRead)(conApps(downloadHandler)),
+    nodePatch: withPermission(permWrite)(conApps(nodePatchHandler)),
+    nodeDelete: withPermission(permWrite)(conApps(nodeDeleteHandler)),
+    versionsGet: withPermission(permRead)(conApps(versionsGetHandler)),
+    versionsPost: withPermission(permWrite)(conApps(versionsPostHandler)),
+    restore: withPermission(permWrite)(conApps(restoreHandler)),
   };
 
   /**
