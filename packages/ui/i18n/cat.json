@@ -516,6 +516,7 @@
       "attachBtn": "Adjuntar",
       "attachHint": "Fins a {max} fitxers (imatges, PDF…), màx. 5 MB cadascun.",
       "attachTooBig": "«{name}» supera els 5 MB i no s'ha afegit.",
+      "attachPartial": "La incidència s'ha enviat, però {n} adjunt(s) no s'han pogut pujar. Els pot afegir des de «Les meves incidències».",
       "attachTooMany": "Màxim {max} fitxers.",
       "attachReadError": "No s'ha pogut llegir «{name}».",
       "minimizedLabel": "Reportar incidència",

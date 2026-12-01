@@ -515,6 +515,7 @@
       "attachBtn": "Erantsi",
       "attachHint": "Gehienez {max} fitxategi (irudiak, PDF…), 5 MB bakoitzeko.",
       "attachTooBig": "«{name}» 5 MB baino handiagoa da eta ez da gehitu.",
+      "attachPartial": "Intzidentzia bidali da, baina {n} eranskin ezin izan dira igo. «Nire intzidentziak» ataletik gehi ditzakezu.",
       "attachTooMany": "Gehienez {max} fitxategi.",
       "attachReadError": "Ezin izan da «{name}» irakurri.",
       "minimizedLabel": "Intzidentzia jakinarazi",

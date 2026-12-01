@@ -515,6 +515,7 @@
       "attachBtn": "Anexar",
       "attachHint": "Ata {max} ficheiros (imaxes, PDF…), máx. 5 MB cada un.",
       "attachTooBig": "«{name}» supera os 5 MB e non se engadiu.",
+      "attachPartial": "A incidencia enviouse, pero {n} anexo(s) non se puideron subir. Pode engadilos desde «As miñas incidencias».",
       "attachTooMany": "Máximo {max} ficheiros.",
       "attachReadError": "Non se puido ler «{name}».",
       "minimizedLabel": "Reportar incidencia",

@@ -59,7 +59,10 @@ const DRAFT_STORAGE_PREFIX = "mycolegal:incident-reporter:draft:";
 // #162 — adjuntos que el usuario puede añadir al CREAR la incidencia. El
 // backend (storeAttachment) corta a 5 MB por fichero; aquí validamos antes de
 // subir para dar feedback inmediato. Tope de nº alineado con el schema de auth.
-const MAX_ATTACHMENTS = 5;
+// 1-dic-2026 (Carles): de 5 a 20. Los adjuntos ya no van en la misma petición que la incidencia —el cuerpo
+// tope de auth es 8 MB y el de Cloud Run 32 MB, así que ni 5 de 5 MB cabían—: se crea la incidencia y cada
+// fichero se sube después en su propia petición a /incidents/mine/:id/attachments (el de las respuestas).
+const MAX_ATTACHMENTS = 20;
 const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
 
 /**
@@ -437,10 +440,7 @@ export function IncidentReporter({
             // la respuesta reportada…). Ausente en los reportes manuales.
             ...(externalContextRef.current?.extra ? { context: externalContextRef.current.extra } : {}),
           },
-          // #162 — adjuntos del usuario (sin sizeBytes, que es solo de UI).
-          attachments: attachments.length
-            ? attachments.map(({ filename, mimeType, dataBase64 }) => ({ filename, mimeType, dataBase64 }))
-            : undefined,
+          // #162 — los adjuntos se suben después, uno por petición (ver MAX_ATTACHMENTS).
         }),
       });
       if (!res.ok) {
@@ -450,6 +450,33 @@ export function IncidentReporter({
         throw new Error(
           apiErrorMessage(t, { status: res.status, code: body?.error?.code, message }, t("ui.incidentReporter.errSend")),
         );
+      }
+      // Adjuntos, uno a uno, a la incidencia recién creada. Si alguno falla la incidencia ya existe: se dice
+      // cuántos no se subieron (se pueden añadir desde «Mis incidencias») en vez de dar el envío por fallido.
+      let adjuntosFallidos = 0;
+      if (attachments.length) {
+        const creada = await res.json().catch(() => null);
+        const id: string | undefined = creada?.data?.id;
+        for (const { filename, mimeType, dataBase64 } of attachments) {
+          const ok = id
+            ? await fetch(`${submitUrl.replace(/\/$/, "")}/mine/${encodeURIComponent(id)}/attachments`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                credentials: "include",
+                body: JSON.stringify({ filename, mimeType, dataBase64 }),
+              }).then((r) => r.ok).catch(() => false)
+            : false;
+          if (!ok) adjuntosFallidos++;
+        }
+      }
+      if (adjuntosFallidos > 0) {
+        setResult("error");
+        setErrorMessage(t("ui.incidentReporter.attachPartial", { n: adjuntosFallidos }));
+        setAttachments([]);
+        setDescription("");
+        setScreenshot(null);
+        try { window.localStorage.removeItem(draftKey); } catch { /* ignore */ }
+        return;
       }
       setResult("ok");
       // Limpiar el estado en memoria además del draft persistido: si no, al
