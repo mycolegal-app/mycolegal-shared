@@ -1329,6 +1329,8 @@
       "titulo": "Vídeos i tutorials",
       "subtitulo": "Peces curtes sobre MycoLegal. Els vídeos s'obren a YouTube.",
       "vacio": "Encara no hi ha tutorials publicats per a aquesta aplicació.",
+      "deEstaApp": "D'aquesta aplicació",
+      "generales": "Per a totes les apps",
       "cerrar": "Tancar",
       "nSlides": "{n} diapositives"
     },

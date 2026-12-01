@@ -34,7 +34,8 @@ export function ytVideoId(url: string | null | undefined): string | null {
   if (!url) return null;
   try {
     const u = new URL(url);
-    if (u.hostname.includes("youtu.be")) return u.pathname.slice(1).split("/")[0] || null;
+    if (u.hostname.includes("youtu.be"))
+      return u.pathname.slice(1).split("/")[0] || null;
     const partes = u.pathname.split("/").filter(Boolean);
     const iShorts = partes.indexOf("shorts");
     if (iShorts >= 0) return partes[iShorts + 1] ?? null;
@@ -87,10 +88,17 @@ export function TutorialesPanel({ open, onClose, items }: Props) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start gap-3 border-b border-gray-100 px-5 py-4">
-          <PlayCircle className="mt-0.5 h-5 w-5 shrink-0 text-cyan-600" aria-hidden />
+          <PlayCircle
+            className="mt-0.5 h-5 w-5 shrink-0 text-cyan-600"
+            aria-hidden
+          />
           <div className="min-w-0 flex-1">
-            <h2 className="text-base font-semibold text-gray-900">{t("ui.tutoriales.titulo")}</h2>
-            <p className="mt-0.5 text-[13px] text-gray-500">{t("ui.tutoriales.subtitulo")}</p>
+            <h2 className="text-base font-semibold text-gray-900">
+              {t("ui.tutoriales.titulo")}
+            </h2>
+            <p className="mt-0.5 text-[13px] text-gray-500">
+              {t("ui.tutoriales.subtitulo")}
+            </p>
           </div>
           <button
             type="button"
@@ -104,72 +112,125 @@ export function TutorialesPanel({ open, onClose, items }: Props) {
 
         <div className="max-h-[70vh] overflow-y-auto p-5">
           {items.length === 0 ? (
-            <p className="py-10 text-center text-sm text-gray-500">{t("ui.tutoriales.vacio")}</p>
+            <p className="py-10 text-center text-sm text-gray-500">
+              {t("ui.tutoriales.vacio")}
+            </p>
           ) : (
-            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {items.map((tu) => {
-                const esVideo = tu.tipo === "YOUTUBE";
-                // Los de presentación no pueden abrirse en YouTube: van al
-                // visor de diapositivas, que es donde viven.
-                const href = esVideo && tu.youtubeUrl ? tu.youtubeUrl : `/tutoriales/${tu.id}`;
-                const thumb = esVideo ? ytThumbnail(tu.youtubeUrl) : `/api/tutoriales/${tu.id}/slide/0`;
-                const sinThumb = !thumb || fallidas.has(tu.id);
-                return (
-                  <li key={tu.id}>
-                    <a
-                      href={href}
-                      target={esVideo ? "_blank" : undefined}
-                      rel={esVideo ? "noopener noreferrer" : undefined}
-                      className="group flex h-full flex-col overflow-hidden rounded-xl border border-gray-200 bg-white transition-colors hover:border-cyan-300 hover:bg-cyan-50/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
-                    >
-                      <div className="relative aspect-video w-full shrink-0 overflow-hidden bg-gray-100">
-                        {sinThumb ? (
-                          <div className="flex h-full items-center justify-center text-gray-300">
-                            {esVideo ? (
-                              <PlayCircle className="h-10 w-10" aria-hidden />
-                            ) : (
-                              <Presentation className="h-10 w-10" aria-hidden />
-                            )}
-                          </div>
-                        ) : (
-                          /* eslint-disable-next-line @next/next/no-img-element */
-                          <img
-                            src={thumb}
-                            alt=""
-                            loading="lazy"
-                            onError={() => setFallidas((s) => new Set(s).add(tu.id))}
-                            className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
-                          />
-                        )}
-                        <span className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white">
-                          {esVideo ? (
-                            <>
-                              <ExternalLink className="h-2.5 w-2.5" aria-hidden />
-                              YouTube
-                            </>
-                          ) : (
-                            <>
-                              <Presentation className="h-2.5 w-2.5" aria-hidden />
-                              {t("ui.tutoriales.nSlides", { n: String(tu.nSlides ?? 0) })}
-                            </>
-                          )}
-                        </span>
-                      </div>
-                      <div className="flex min-w-0 flex-1 flex-col gap-1 p-3">
-                        <h3 className="line-clamp-2 text-[13px] font-semibold leading-snug text-gray-900">
-                          {tu.titulo}
-                        </h3>
-                        {tu.descripcion && (
-                          <p className="line-clamp-3 whitespace-pre-line text-xs leading-relaxed text-gray-500">
-                            {tu.descripcion}
-                          </p>
-                        )}
-                      </div>
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
+            // 30-nov-2026 (Carles): cada app, sus vídeos. Primero los de la app y, separados debajo, los
+            // transversales (appSlug null: incidencias, MycoBot, registro…). Si sólo hay de un grupo, sin títulos.
+            [
+              {
+                clave: "app",
+                titulo: t("ui.tutoriales.deEstaApp"),
+                lista: items.filter((x) => x.appSlug),
+              },
+              {
+                clave: "general",
+                titulo: t("ui.tutoriales.generales"),
+                lista: items.filter((x) => !x.appSlug),
+              },
+            ]
+              .filter((g) => g.lista.length > 0)
+              .map((g, i, grupos) => (
+                <section
+                  key={g.clave}
+                  className={
+                    i > 0 ? "mt-6 border-t border-gray-100 pt-5" : undefined
+                  }
+                  data-testid={`tutoriales-${g.clave}`}
+                >
+                  {grupos.length > 1 && (
+                    <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                      {g.titulo}
+                    </h3>
+                  )}
+                  <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {g.lista.map((tu) => {
+                      const esVideo = tu.tipo === "YOUTUBE";
+                      // Los de presentación no pueden abrirse en YouTube: van al
+                      // visor de diapositivas, que es donde viven.
+                      const href =
+                        esVideo && tu.youtubeUrl
+                          ? tu.youtubeUrl
+                          : `/tutoriales/${tu.id}`;
+                      const thumb = esVideo
+                        ? ytThumbnail(tu.youtubeUrl)
+                        : `/api/tutoriales/${tu.id}/slide/0`;
+                      const sinThumb = !thumb || fallidas.has(tu.id);
+                      return (
+                        <li key={tu.id}>
+                          <a
+                            href={href}
+                            target={esVideo ? "_blank" : undefined}
+                            rel={esVideo ? "noopener noreferrer" : undefined}
+                            className="group flex h-full flex-col overflow-hidden rounded-xl border border-gray-200 bg-white transition-colors hover:border-cyan-300 hover:bg-cyan-50/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
+                          >
+                            <div className="relative aspect-video w-full shrink-0 overflow-hidden bg-gray-100">
+                              {sinThumb ? (
+                                <div className="flex h-full items-center justify-center text-gray-300">
+                                  {esVideo ? (
+                                    <PlayCircle
+                                      className="h-10 w-10"
+                                      aria-hidden
+                                    />
+                                  ) : (
+                                    <Presentation
+                                      className="h-10 w-10"
+                                      aria-hidden
+                                    />
+                                  )}
+                                </div>
+                              ) : (
+                                /* eslint-disable-next-line @next/next/no-img-element */
+                                <img
+                                  src={thumb}
+                                  alt=""
+                                  loading="lazy"
+                                  onError={() =>
+                                    setFallidas((s) => new Set(s).add(tu.id))
+                                  }
+                                  className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
+                                />
+                              )}
+                              <span className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white">
+                                {esVideo ? (
+                                  <>
+                                    <ExternalLink
+                                      className="h-2.5 w-2.5"
+                                      aria-hidden
+                                    />
+                                    YouTube
+                                  </>
+                                ) : (
+                                  <>
+                                    <Presentation
+                                      className="h-2.5 w-2.5"
+                                      aria-hidden
+                                    />
+                                    {t("ui.tutoriales.nSlides", {
+                                      n: String(tu.nSlides ?? 0),
+                                    })}
+                                  </>
+                                )}
+                              </span>
+                            </div>
+                            <div className="flex min-w-0 flex-1 flex-col gap-1 p-3">
+                              <h3 className="line-clamp-2 text-[13px] font-semibold leading-snug text-gray-900">
+                                {tu.titulo}
+                              </h3>
+                              {tu.descripcion && (
+                                <p className="line-clamp-3 whitespace-pre-line text-xs leading-relaxed text-gray-500">
+                                  {tu.descripcion}
+                                </p>
+                              )}
+                            </div>
+                          </a>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ))
           )}
         </div>
       </div>

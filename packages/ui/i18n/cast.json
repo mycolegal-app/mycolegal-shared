@@ -1329,6 +1329,8 @@
       "titulo": "Vídeos y tutoriales",
       "subtitulo": "Piezas cortas sobre MycoLegal. Los vídeos se abren en YouTube.",
       "vacio": "Todavía no hay tutoriales publicados para esta aplicación.",
+      "deEstaApp": "De esta aplicación",
+      "generales": "Para todas las apps",
       "cerrar": "Cerrar",
       "nSlides": "{n} diapositivas"
     },

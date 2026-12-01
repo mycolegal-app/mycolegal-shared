@@ -1328,6 +1328,8 @@
       "titulo": "Bideoak eta tutorialak",
       "subtitulo": "MycoLegali buruzko pieza laburrak. Bideoak YouTuben irekitzen dira.",
       "vacio": "Oraindik ez dago tutorialik argitaratuta aplikazio honetarako.",
+      "deEstaApp": "Aplikazio honetakoak",
+      "generales": "Aplikazio guztietarako",
       "cerrar": "Itxi",
       "nSlides": "{n} diapositiba"
     },

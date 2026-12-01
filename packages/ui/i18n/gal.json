@@ -1328,6 +1328,8 @@
       "titulo": "Vídeos e titoriais",
       "subtitulo": "Pezas curtas sobre MycoLegal. Os vídeos ábrense en YouTube.",
       "vacio": "Aínda non hai titoriais publicados para esta aplicación.",
+      "deEstaApp": "Desta aplicación",
+      "generales": "Para todas as apps",
       "cerrar": "Pechar",
       "nSlides": "{n} diapositivas"
     },
