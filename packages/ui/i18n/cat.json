@@ -1499,7 +1499,9 @@
       "notariaTitulo": "Falten dades de la notaria",
       "notariaAyuda": "Es desen a la configuració de la notaria a Redactor i valen per a tots els documents.",
       "notariaCcaa": "Comunitat autònoma de la notaria",
-      "notariaGuardar": "Desa i continua"
+      "notariaGuardar": "Desa i continua",
+      "notarioSinConfigurar": "La notaria no té cap notari signant. Marca'l a Config › Notaris i torna a generar. No s'ha cobrat res.",
+      "irANotarios": "Anar a Config › Notaris"
     },
     "manualPrint": {
       "defaultTitle": "Manual d'usuari",

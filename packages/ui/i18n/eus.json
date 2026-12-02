@@ -1498,7 +1498,9 @@
       "notariaTitulo": "Notariaren datuak falta dira",
       "notariaAyuda": "Redactor-eko notariaren konfigurazioan gordetzen dira eta dokumentu guztietarako balio dute.",
       "notariaCcaa": "Notariaren autonomia-erkidegoa",
-      "notariaGuardar": "Gorde eta jarraitu"
+      "notariaGuardar": "Gorde eta jarraitu",
+      "notarioSinConfigurar": "Notariotzak ez du notario sinatzailerik. Markatu Config › Notarioak atalean eta sortu berriro. Ez da ezer kobratu.",
+      "irANotarios": "Joan Config › Notarioak atalera"
     },
     "manualPrint": {
       "defaultTitle": "Erabiltzailearen eskuliburua",

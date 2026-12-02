@@ -1498,7 +1498,9 @@
       "notariaTitulo": "Faltan datos da notaría",
       "notariaAyuda": "Gárdanse na configuración da notaría en Redactor e valen para todos os documentos.",
       "notariaCcaa": "Comunidade autónoma da notaría",
-      "notariaGuardar": "Gardar e seguir"
+      "notariaGuardar": "Gardar e seguir",
+      "notarioSinConfigurar": "A notaría non ten ningún notario asinante. Márcao en Config › Notarios e volve xerar. Non se cobrou nada.",
+      "irANotarios": "Ir a Config › Notarios"
     },
     "manualPrint": {
       "defaultTitle": "Manual de usuario",

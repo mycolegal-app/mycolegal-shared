@@ -104,6 +104,19 @@ export function GeneracionRedactorModal({
   const [datosNotaria, setDatosNotaria] = useState<Record<string, string>>({});
   const pedido = useRef(false);
   const cuerpoRef = useRef<HTMLDivElement>(null);
+  // La URL de Config de esta sesión (de las apps de `/api/auth/me`, como la barra de apps): sólo para
+  // el enlace a Config › Notarios cuando falta el notario firmante (#1121).
+  const [configUrl, setConfigUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!abierto || configUrl) return;
+    fetch("/api/auth/me")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        const u = ((j?.data?.apps ?? []) as { slug: string; appUrl?: string }[]).find((a) => a.slug === "config")?.appUrl;
+        if (u) setConfigUrl(u.replace(/\/$/, ""));
+      })
+      .catch(() => {});
+  }, [abierto, configUrl]);
 
   // ── encargar al abrir ────────────────────────────────────────────────────────
   const encargar = useCallback(async () => {
@@ -374,7 +387,19 @@ export function GeneracionRedactorModal({
 
           {estado === "error" && (
             <div className="mx-auto max-w-xl space-y-3 py-6">
-              <AlertBanner type="error" message={e?.error?.message ?? t("ui.generacionRedactor.noDisponible")} />
+              {/* #1121 — la notaría no tiene notario firmante: se dice qué hacer y dónde, no un error genérico. */}
+              {e?.error?.code === "NOTARIO_SIN_CONFIGURAR" ? (
+                <div className="space-y-2">
+                  <AlertBanner type="warning" message={t("ui.generacionRedactor.notarioSinConfigurar")} />
+                  {configUrl && (
+                    <a href={`${configUrl}/notarios`} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-mc-primary-600 hover:underline">
+                      {t("ui.generacionRedactor.irANotarios")}
+                    </a>
+                  )}
+                </div>
+              ) : (
+                <AlertBanner type="error" message={e?.error?.message ?? t("ui.generacionRedactor.noDisponible")} />
+              )}
               {encargo && (
                 <Button size="sm" variant="outline" onClick={() => { setVista(null); void encargar(); }}>
                   <RotateCcw className="h-4 w-4" /><span className="ml-1.5">{t("ui.generacionRedactor.reintentar")}</span>

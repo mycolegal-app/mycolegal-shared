@@ -1499,7 +1499,9 @@
       "notariaTitulo": "Faltan datos de la notaría",
       "notariaAyuda": "Se guardan en la configuración de la notaría en Redactor y valen para todos los documentos.",
       "notariaCcaa": "Comunidad autónoma de la notaría",
-      "notariaGuardar": "Guardar y seguir"
+      "notariaGuardar": "Guardar y seguir",
+      "notarioSinConfigurar": "La notaría no tiene ningún notario firmante. Márcalo en Config › Notarios y vuelve a generar. No se ha cobrado nada.",
+      "irANotarios": "Ir a Config › Notarios"
     },
     "manualPrint": {
       "defaultTitle": "Manual de usuario",
