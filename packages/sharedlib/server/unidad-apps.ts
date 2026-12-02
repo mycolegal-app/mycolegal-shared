@@ -10,6 +10,22 @@ import { cookies } from 'next/headers';
 import { AUTH_INTERNAL_URL, JWT_COOKIE_NAME } from '../config';
 
 const TTL_MS = 60_000;
+
+// `managedBy` no siempre es el slug de una app: Tramitación guarda sus carpetas por área (copias, actas,
+// cancelaciones). Quien tiene la app concedida ve también las carpetas de sus áreas.
+const AREAS_DE_APP: Record<string, readonly string[]> = {
+  tramitacion: ['copias', 'actas', 'cancelaciones'],
+};
+
+/** Las apps concedidas más las áreas de `managedBy` que gestiona cada una. */
+export function conAreas(apps: Iterable<string>): ReadonlySet<string> {
+  const r = new Set<string>();
+  for (const a of apps) {
+    r.add(a);
+    for (const area of AREAS_DE_APP[a] ?? []) r.add(area);
+  }
+  return r;
+}
 const cache = new Map<string, { apps: ReadonlySet<string> | null; expira: number }>();
 
 /** Rol del JWT sin verificar la firma: el token ya lo ha verificado el wrapper de permisos de la app. */
@@ -44,7 +60,7 @@ export async function appsConcedidas(): Promise<ReadonlySet<string> | null> {
     const r = await fetch(`${AUTH_INTERNAL_URL}/auth/me/permissions`, { headers: { Authorization: `Bearer ${token}` } });
     if (r.ok) {
       const j = (await r.json()) as { data?: { appSlug?: string; app?: { slug?: string } }[] };
-      apps = new Set((j.data ?? []).map((p) => p.appSlug ?? p.app?.slug).filter((s): s is string => !!s));
+      apps = conAreas((j.data ?? []).map((p) => p.appSlug ?? p.app?.slug).filter((s): s is string => !!s));
     } else {
       console.warn('[unidad] /auth/me/permissions', r.status);
     }
