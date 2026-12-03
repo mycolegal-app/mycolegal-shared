@@ -38,6 +38,7 @@ import { Severity, extractIfFieldRefs, type Diagnostic } from './validator';
 // Los tipos y sus sinónimos viven en `declare-types.ts`.
 import { tipoAceptado, tipoCanonico, TIPOS_CANONICOS } from './declare-types';
 import { esPageBreakHeredado, PAGEBREAK_DIRECTIVA } from './page-break';
+import { directivaAnexo, RE_ID_ANEXO } from './annex';
 import type { ReqDecl } from './req-doc';
 import type { CatalogoReq } from '../ports/catalogo';
 import { normalizarValor } from '../fields/req';
@@ -762,4 +763,60 @@ export function checkBloqueos(fields: ParsedField[], tipo?: 'esquema' | 'parrafo
 export function nombresRetiradosEn(texto: string): string[] {
   if (!/TIPO_ACTO|ACTO_JURIDICO|ES_TRANSMISION_GRATUITA|ES_MORTIS_CAUSA|ES_ACTO_SUCESORIO/i.test(texto)) return [];
   return [...new Set(usosRetirados(parseFields(texto)).map((u) => u.nombre))];
+}
+
+/**
+ * `{{ANNEX ID}} … {{ANNEX_END}}` con `{{WordTemplate: …}}` y `{{NewFile: …}}` (3-dic-2026, ver `annex.ts`):
+ * - `E940` ANNEX sin su ANNEX_END, o ANNEX_END sin ANNEX.
+ * - `E941` un ANNEX dentro de otro.
+ * - `E942` ANNEX sin identificador, o con uno que no es como el de un campo.
+ * - `E943` el mismo identificador dos veces, o el anexo dentro de un FOR EACH (saldría una vez por elemento).
+ * - `E944` ANNEX y su ANNEX_END a distinto nivel de IF: la rama que se cae se llevaría media marca.
+ * - `E945` WordTemplate o NewFile fuera de un anexo, repetidas en el mismo, o sin valor.
+ */
+export function checkAnexos(fields: ParsedField[]): Diagnostic[] {
+  const out: Diagnostic[] = [];
+  let ifs = 0;
+  let fors = 0;
+  let abierto: { f: ParsedField; ifs: number; plantilla: boolean; fichero: boolean } | null = null;
+  const ids = new Set<string>();
+  for (const f of fields) {
+    if (f.fieldType === FieldType.CONDITIONAL) {
+      const c = f.content.trim().toUpperCase();
+      if (/^IF[_\s]/.test(c)) ifs++;
+      else if (/^END[\s_]?IF/.test(c)) ifs = Math.max(0, ifs - 1);
+      continue;
+    }
+    if (f.fieldType === FieldType.FOR_EACH) { fors++; continue; }
+    if (f.fieldType === FieldType.END_FOR) { fors = Math.max(0, fors - 1); continue; }
+    if (f.fieldType !== FieldType.ANNEX) continue;
+    const d = directivaAnexo(f.content);
+    if (!d) continue;
+    const e = (sev: Severity, code: string, msg: string) => out.push(diag(f.line, f.col, f.raw.length, sev, code, msg));
+    if (d.tipo === 'abre') {
+      if (abierto) { e(Severity.ERROR, 'E941', 'Un ANNEX dentro de otro: cierre el anterior con {{ANNEX_END}}'); continue; }
+      if (!d.id) e(Severity.ERROR, 'E942', 'ANNEX sin identificador: escriba {{ANNEX NOMBRE}}, por ejemplo {{ANNEX CERT_ACUERDOS}}');
+      else if (!RE_ID_ANEXO.test(d.id)) e(Severity.ERROR, 'E942', `«${d.id}» no vale como identificador de anexo: letras, números y _, empezando por letra`);
+      else if (ids.has(d.id.toUpperCase())) e(Severity.ERROR, 'E943', `El anexo ${d.id} ya está declarado: cada anexo, un identificador`);
+      if (fors > 0) e(Severity.ERROR, 'E943', 'ANNEX dentro de un FOR EACH: saldría un anexo por elemento; ponga el FOR dentro del anexo');
+      if (d.id) ids.add(d.id.toUpperCase());
+      abierto = { f, ifs, plantilla: false, fichero: false };
+    } else if (d.tipo === 'cierra') {
+      if (!abierto) { e(Severity.ERROR, 'E940', 'ANNEX_END sin un {{ANNEX …}} que cerrar'); continue; }
+      if (abierto.ifs !== ifs) e(Severity.ERROR, 'E944', 'ANNEX y ANNEX_END a distinto nivel de IF: ponga el IF entero dentro del anexo, o el anexo entero dentro del IF');
+      abierto = null;
+    } else {
+      const nombre = d.tipo === 'plantilla' ? 'WordTemplate' : 'NewFile';
+      if (!abierto) { e(Severity.ERROR, 'E945', `${nombre} fuera de un anexo: va entre {{ANNEX …}} y {{ANNEX_END}}`); continue; }
+      if (!d.valor) e(Severity.ERROR, 'E945', d.tipo === 'plantilla' ? 'WordTemplate sin plantilla: escriba la clave de la plantilla Word' : 'NewFile sin nombre: escriba el nombre del fichero');
+      const ya = d.tipo === 'plantilla' ? abierto.plantilla : abierto.fichero;
+      if (ya) e(Severity.ERROR, 'E945', `${nombre} repetido en el mismo anexo`);
+      if (d.tipo === 'plantilla') abierto.plantilla = true; else abierto.fichero = true;
+    }
+  }
+  if (abierto) {
+    const f = abierto.f;
+    out.push(diag(f.line, f.col, f.raw.length, Severity.ERROR, 'E940', 'ANNEX sin cerrar: falta su {{ANNEX_END}}'));
+  }
+  return out;
 }

@@ -79,6 +79,10 @@ export {
   WORD_STYLE, WORD_STYLE_PATTERN, WORD_STYLE_PATTERN_G,
   esWordStyle, nombreDeEstilo, directivaWordStyle, estilosUsados,
 } from './src/syntax/word-style';
+// `{{ANNEX ID}} … {{ANNEX_END}}` (3-dic-2026): los anexos de la escritura. Sobreviven a `compose`; Redactor los
+// separa con `separarAnexos` y fusiona cada uno con su `WordTemplate`.
+export { separarAnexos, anexosDeclarados, esDirectivaAnexo } from './src/syntax/annex';
+export type { Anexo } from './src/syntax/annex';
 // Comparaciones numéricas del `{{IF}}` (3-oct): `<=`, `>=`, `<`, `>`, con el
 // parseo de importes en formato español.
 export {

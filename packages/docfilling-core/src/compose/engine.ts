@@ -17,6 +17,7 @@ import { METADATA_PREFIXES } from "../syntax/constants";
 // ⚠️ PARCHE A MANO — NO QUITAR AL REGENERAR CON gen-ts.py.
 import { esPageBreak } from "../syntax/page-break";
 import { esWordStyle } from "../syntax/word-style";
+import { esDirectivaAnexo } from "../syntax/annex";
 import { parseComparacion, compararNumerico } from "../syntax/comparar";
 import { quitarReqDoc } from "../syntax/req-doc";
 import { aplicarFormatos, partirFormatos } from "../format/formats";
@@ -603,6 +604,8 @@ export function applyFieldSuffix(content: string, suffix: string): string {
     if (esPageBreak(body)) return full;
     // El estilo tampoco es un campo: el sufijo del INCLUDE no debe tocarlo.
     if (esWordStyle(body)) return full;
+    // Las marcas del anexo tampoco (ver annex.ts).
+    if (esDirectivaAnexo(body)) return full;
     if (
       upper.startsWith("COMMENT:") || upper.startsWith("COMMENT_BEGIN") ||
       upper.startsWith("COMMENT_END") || upper.startsWith("TAGS:") ||
@@ -1475,7 +1478,7 @@ export function stripBindMarks(content: string): string {
   return content.replace(/\x00BIND:[\w\u00C0-\u024F]+\x00/g, "").split(BIND_END_MARK).join("");
 }
 
-const DIRECTIVAS_NO_CAMPO = /^\s*(?:DECLARE|COMMENT|INCLUDE|TAGS|SUMMARY|SCHEMA_ACT|SCHEMA\s*:|ABORT\s*:|BLOQUEO\s*:|DEPENDENCY|MAP_IUI|HUMAN_ACTION|END_HUMAN_ACTION|LANG|WORD_STYLE|@autonumber|AUTO[:(]|SYSTEM:|FOR\s+EACH|ENDFOR|END[\s_]+FOR|EXIT_INCLUDE)/i;
+const DIRECTIVAS_NO_CAMPO = /^\s*(?:DECLARE|COMMENT|INCLUDE|TAGS|SUMMARY|SCHEMA_ACT|SCHEMA\s*:|ABORT\s*:|BLOQUEO\s*:|DEPENDENCY|MAP_IUI|HUMAN_ACTION|END_HUMAN_ACTION|LANG|WORD_STYLE|ANNEX\b|ANNEX_END|WordTemplate\s*:|NewFile\s*:|@autonumber|AUTO[:(]|SYSTEM:|FOR\s+EACH|ENDFOR|END[\s_]+FOR|EXIT_INCLUDE)/i;
 
 /** Dentro de las regiones vinculadas a `iterador`, `NOMBRE` → `ITERADOR.NOMBRE`
  *  para los nombres que trae el elemento. Respeta comillas. */
@@ -1736,6 +1739,8 @@ export function substituteFields(
     // Igual que el salto de página: sobrevive al markdown y la traduce la
     // fusión, que es la única que sabe de estilos de Word.
     if (esWordStyle(fieldContent)) return _m;
+    // Las marcas del anexo sobreviven igual: las separa `separarAnexos()` después (ver annex.ts).
+    if (esDirectivaAnexo(fieldContent)) return _m;
 
     // SYSTEM:NAME — substitute by the underlying NAME field. SYSTEM:
     // is a metadata namespace at the language level but a substitutable

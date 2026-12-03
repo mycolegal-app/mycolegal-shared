@@ -32,6 +32,7 @@ import {
   checkSchema,
   checkNombresRetirados,
   checkBloqueos,
+  checkAnexos,
 } from './checks-pendientes';
 import type { CatalogoReq } from '../ports/catalogo';
 
@@ -89,6 +90,7 @@ export function validateText(
     ...checkSchema(text, fields, opciones.tipo, opciones.catalogo),
     ...checkNombresRetirados(fields),
     ...checkBloqueos(fields, opciones.tipo),
+    ...checkAnexos(fields),
     ...(opciones.catalogo ? checkReqCatalogo(fields, opciones.catalogo) : []),
   );
 

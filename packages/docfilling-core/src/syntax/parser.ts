@@ -17,6 +17,7 @@ import {
 // ⚠️ PARCHE A MANO — NO QUITAR AL REGENERAR CON gen-ts.py.
 import { esPageBreak } from "./page-break";
 import { esWordStyle, nombreDeEstilo } from "./word-style";
+import { esDirectivaAnexo } from "./annex";
 import { esSchemaAct, codigoDeSchemaAct } from "./schema-act";
 import { pelarReqDoc, type ReqDecl } from "./req-doc";
 
@@ -62,6 +63,8 @@ export enum FieldType {
   SCHEMA = "schema",
   // `{{BLOQUEO: texto}}`, 12-nov-2026: impide dar la escritura por buena si su rama está viva. Ver `compose/bloqueos.ts`.
   BLOQUEO = "bloqueo",
+  // `{{ANNEX ID}}`, `{{ANNEX_END}}`, `{{WordTemplate: …}}`, `{{NewFile: …}}` (3-dic-2026): el anexo. Ver `annex.ts`.
+  ANNEX = "annex",
   UNKNOWN = "unknown",
 }
 
@@ -205,6 +208,8 @@ export function classifyField(content: string): FieldType {
   if (esPageBreak(content)) return FieldType.PAGE_BREAK;
   // ⚠️ PARCHE A MANO — NO QUITAR AL REGENERAR CON gen-ts.py. Ver word-style.ts.
   if (esWordStyle(content)) return FieldType.WORD_STYLE;
+  // ⚠️ PARCHE A MANO — NO QUITAR AL REGENERAR CON gen-ts.py. Ver annex.ts: las marcas del anexo no son campos.
+  if (esDirectivaAnexo(content)) return FieldType.ANNEX;
   // ⚠️ PARCHE A MANO — NO QUITAR AL REGENERAR CON gen-ts.py. Ver schema-act.ts.
   if (esSchemaAct(content)) return FieldType.SCHEMA_ACT;
   // ⚠️ PARCHE A MANO — NO QUITAR AL REGENERAR CON gen-ts.py. Ver schema-meta.ts.

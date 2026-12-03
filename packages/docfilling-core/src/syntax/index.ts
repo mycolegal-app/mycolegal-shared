@@ -13,6 +13,8 @@ export {
   PAGEBREAK, PAGEBREAK_HEREDADO, PAGEBREAK_DIRECTIVA, PAGEBREAK_PATTERN_G,
   esPageBreak, esPageBreakHeredado,
 } from './page-break';
+export { separarAnexos, anexosDeclarados, esDirectivaAnexo } from './annex';
+export type { Anexo } from './annex';
 export { idiomaDePlantilla, IDIOMA_POR_DEFECTO, cambiarIdiomaDePlantilla, DECLARACION_DE_IDIOMA } from './template-lang';
 export * from './schema-meta';
 export { checkInputConOptions, checkIncludeConRuta, NOMBRES_RETIRADOS, nombresRetiradosEn } from './checks-pendientes';
