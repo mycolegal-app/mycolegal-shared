@@ -48,9 +48,16 @@ import {
   COLORES_AGENDA_DEFECTO,
   colorDeEvento,
   fondoBloqueo,
+  TIPOS_BASE,
   type ColoresAgenda,
   type CategoriaColor,
+  type TipoBase,
+  type TipoCitaPropio,
 } from "../../lib/agenda-colores";
+
+// #1126 — fila del diálogo «Tipos y colores»: un tipo propio, guardado (con id) o
+// recién añadido (sin id; el servidor se lo pone).
+type TipoPropioForm = { id?: string; nombre: string; color: string; base: TipoBase; activo: boolean };
 
 // #787/#795 — Los bloqueos son eventos de FONDO de FullCalendar, que les pone
 // `opacity: .3` al elemento entero: el motivo del bloqueo se veía gris al 30%
@@ -95,6 +102,8 @@ type EventoForm = {
   modo: "hito" | "firma" | "bloqueo";
   titulo: string;
   tipo: "CONSULTA" | "REUNION" | "FIRMA" | "OTRO";
+  // #1126 — tipo propio de la notaría (cuelga de `tipo`, que es su tipo base).
+  tipoCitaId?: string | null;
   // #629/#630 — solo para hitos de tipo FIRMA: a quién se le asigna y si va
   // señalada. Se envían siempre; el servidor los ignora si el tipo no es FIRMA.
   asignadoId: string;
@@ -371,16 +380,36 @@ export function AgendaView({ apiBase = "/api", capacidades }: AgendaViewProps) {
   // #670 — Paleta de la notaría. Se carga una vez; si falla, valen los defectos.
   const [colores, setColores] = useState<ColoresAgenda>(COLORES_AGENDA_DEFECTO);
   const [coloresForm, setColoresForm] = useState<ColoresAgenda | null>(null);
+  // #1126 — tipos de cita propios de la notaría. Si el servidor aún no los conoce
+  // (404 de una Notaría anterior), la agenda sigue con los cuatro de siempre.
+  const [tiposPropios, setTiposPropios] = useState<TipoCitaPropio[]>([]);
+  const [tiposForm, setTiposForm] = useState<TipoPropioForm[]>([]);
+  const [errorTipos, setErrorTipos] = useState("");
   useEffect(() => {
     fetch(`${apiBase}/agenda/colores`)
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => { if (j?.data) setColores(j.data); })
       .catch(() => {});
+    fetch(`${apiBase}/agenda/tipos`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => { if (Array.isArray(j?.data)) setTiposPropios(j.data); })
+      .catch(() => {});
   }, []);
+
+  function abrirColores() {
+    setErrorTipos("");
+    setTiposForm(tiposPropios.map((x) => ({ ...x })));
+    setColoresForm({ ...colores });
+  }
 
   async function guardarColores() {
     if (!coloresForm) return;
+    const filas = tiposForm.map((x) => ({ ...x, nombre: x.nombre.trim() }));
+    if (filas.some((x) => !x.nombre)) { setErrorTipos(t("agendaPage.tiposErrNombre")); return; }
+    const nombres = filas.map((x) => x.nombre.toLocaleLowerCase("es"));
+    if (new Set(nombres).size !== nombres.length) { setErrorTipos(t("agendaPage.tiposErrDuplicado")); return; }
     setSaving(true);
+    setErrorTipos("");
     try {
       const res = await fetch(`${apiBase}/agenda/colores`, {
         method: "PUT",
@@ -390,12 +419,25 @@ export function AgendaView({ apiBase = "/api", capacidades }: AgendaViewProps) {
       if (!res.ok) throw new Error(t("agendaPage.errGuardar"));
       const j = await res.json();
       setColores(j.data ?? coloresForm);
+      const rt = await fetch(`${apiBase}/agenda/tipos`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(filas),
+      });
+      const jt = await rt.json().catch(() => null);
+      if (!rt.ok) throw new Error(jt?.error?.message || t("agendaPage.errGuardar"));
+      if (Array.isArray(jt?.data)) setTiposPropios(jt.data);
       setColoresForm(null);
     } catch (e: any) {
-      setError(e.message);
+      setErrorTipos(e.message);
     } finally {
       setSaving(false);
     }
+  }
+
+  /** #1126 — tipos que se ofrecen en el desplegable de la cita: los activos y, si la cita ya lleva uno desactivado, ese también. */
+  function tiposOfrecidos(actual?: string | null) {
+    return tiposPropios.filter((x) => x.activo || x.id === actual);
   }
 
   // M-20 (#706) — Duraciones por defecto: por tipo de cita y, en las firmas de
@@ -740,6 +782,7 @@ export function AgendaView({ apiBase = "/api", capacidades }: AgendaViewProps) {
       ...form,
       modo: nuevoModo,
       tipo: nuevoModo === "hito" ? "REUNION" : "CONSULTA",
+      tipoCitaId: null,
       expedienteId: null,
       expedienteLabel: "",
       usuarioId: "",
@@ -872,6 +915,7 @@ export function AgendaView({ apiBase = "/api", capacidades }: AgendaViewProps) {
       modo: "hito",
       titulo: ev.title,
       tipo: ev.tipo ?? "OTRO",
+      tipoCitaId: (ev.meta?.tipoCitaId as string | null) ?? null,
       inicio: toLocalInput(new Date(ev.start)),
       fin: toLocalInput(new Date(ev.end)),
       descripcion: (ev.meta?.descripcion as string) ?? "",
@@ -960,6 +1004,8 @@ export function AgendaView({ apiBase = "/api", capacidades }: AgendaViewProps) {
         const payload = {
           titulo: form.titulo.trim(),
           tipo: form.tipo,
+          // #1126 — null quita el tipo propio; el servidor fija `tipo` al base del propio.
+          tipoCitaId: form.tipoCitaId ?? null,
           inicio: new Date(form.inicio).toISOString(),
           fin: form.fin ? new Date(form.fin).toISOString() : null,
           descripcion: form.descripcion.trim() || null,
@@ -1374,7 +1420,7 @@ export function AgendaView({ apiBase = "/api", capacidades }: AgendaViewProps) {
                 key: "colores",
                 label: t("agendaPage.cambiarColores"),
                 icon: <Palette className="h-4 w-4" aria-hidden="true" />,
-                onClick: () => setColoresForm({ ...colores }),
+                onClick: abrirColores,
               },
               {
                 key: "duraciones",
@@ -1501,6 +1547,13 @@ export function AgendaView({ apiBase = "/api", capacidades }: AgendaViewProps) {
               {t(`agendaPage.leyenda.${cat}`)}
             </span>
           ))}
+          {/* #1126 — los tipos propios activos, con su color. */}
+          {tiposPropios.filter((x) => x.activo).map((x) => (
+            <span key={x.id} className="inline-flex items-center gap-1.5" data-tipo-propio={x.nombre}>
+              <span className="inline-block h-3 w-3 rounded-sm" style={{ backgroundColor: x.color }} aria-hidden="true" />
+              {x.nombre}
+            </span>
+          ))}
           {/* El gris de "Ocupado" no se configura: es el color de una cita
               privada ajena y no debe poder confundirse con ninguna otra. */}
           <span className="inline-flex items-center gap-1.5">
@@ -1512,7 +1565,7 @@ export function AgendaView({ apiBase = "/api", capacidades }: AgendaViewProps) {
           </span>
           <button
             type="button"
-            onClick={() => setColoresForm({ ...colores })}
+            onClick={abrirColores}
             className="font-medium text-cyan-700 underline underline-offset-2 hover:text-cyan-800"
           >
             {t("agendaPage.cambiarColores")}
@@ -1534,7 +1587,7 @@ export function AgendaView({ apiBase = "/api", capacidades }: AgendaViewProps) {
           que es justo lo que valida el servidor. */}
       {coloresForm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="w-full max-w-sm rounded-lg bg-white p-6 shadow-xl">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg bg-white p-6 shadow-xl" data-dialogo-tipos-colores>
             <h3 className="mb-3 text-lg font-semibold">{t("agendaPage.coloresTitulo")}</h3>
             <div className="space-y-2">
               {CATEGORIAS_COLOR.map((cat) => (
@@ -1550,6 +1603,68 @@ export function AgendaView({ apiBase = "/api", capacidades }: AgendaViewProps) {
                   />
                 </label>
               ))}
+            </div>
+            {/* #1126 — tipos de cita propios: nombre, color y de qué tipo base cuelgan. */}
+            <div className="mt-5 border-t pt-4">
+              <h4 className="text-sm font-semibold">{t("agendaPage.tiposPropiosTitulo")}</h4>
+              <p className="mb-3 mt-1 text-xs text-gray-500">{t("agendaPage.tiposPropiosAyuda")}</p>
+              <div className="space-y-2">
+                {tiposForm.map((x, i) => {
+                  const cambiar = (c: Partial<TipoPropioForm>) =>
+                    setTiposForm(tiposForm.map((y, j) => (j === i ? { ...y, ...c } : y)));
+                  return (
+                    <div key={x.id ?? `nuevo-${i}`} className="flex flex-wrap items-center gap-2 text-sm" data-fila-tipo-propio>
+                      <input
+                        type="color"
+                        value={x.color}
+                        onChange={(e) => cambiar({ color: e.target.value })}
+                        className="h-8 w-10 cursor-pointer rounded border"
+                        aria-label={t("agendaPage.tiposColor")}
+                      />
+                      <input
+                        type="text"
+                        value={x.nombre}
+                        maxLength={40}
+                        placeholder={t("agendaPage.tiposNombrePlaceholder")}
+                        onChange={(e) => cambiar({ nombre: e.target.value })}
+                        className="min-w-0 flex-1 rounded-md border px-2 py-1 text-sm"
+                        aria-label={t("agendaPage.tiposNombre")}
+                      />
+                      <select
+                        value={x.base}
+                        onChange={(e) => cambiar({ base: e.target.value as TipoBase })}
+                        className="rounded-md border px-2 py-1 text-sm"
+                        aria-label={t("agendaPage.tiposBase")}
+                        title={t("agendaPage.tiposBaseAyuda")}
+                      >
+                        {TIPOS_BASE.map((b) => (
+                          <option key={b} value={b}>{t(`agendaPage.tipo${b.charAt(0)}${b.slice(1).toLowerCase()}`)}</option>
+                        ))}
+                      </select>
+                      <label className="inline-flex items-center gap-1 text-xs text-gray-600">
+                        <input type="checkbox" checked={x.activo} onChange={(e) => cambiar({ activo: e.target.checked })} />
+                        {t("agendaPage.tiposActivo")}
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setTiposForm(tiposForm.filter((_, j) => j !== i))}
+                        className="text-xs text-red-600 hover:underline"
+                      >
+                        {t("agendaPage.tiposQuitar")}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                onClick={() => setTiposForm([...tiposForm, { nombre: "", color: "#0d9488", base: "OTRO", activo: true }])}
+                className="mt-2 text-sm font-medium text-cyan-700 hover:underline"
+                data-anadir-tipo
+              >
+                + {t("agendaPage.tiposAnadir")}
+              </button>
+              {errorTipos && <p className="mt-2 text-sm text-red-600">{errorTipos}</p>}
             </div>
             <div className="mt-4 flex items-center justify-between">
               <button
@@ -1866,7 +1981,11 @@ export function AgendaView({ apiBase = "/api", capacidades }: AgendaViewProps) {
           events={events
             .filter((ev) => showFirmados || ev.kind !== "protocolo")
             .map((ev) => {
-              const color = colorDeEvento(ev, colores);
+              const color = colorDeEvento(
+                { ...ev, tipoCitaId: (ev.meta?.tipoCitaId as string | null) ?? null },
+                colores,
+                tiposPropios,
+              );
               const esBloqueo = ev.kind === "bloqueo";
               return {
                 id: ev.id,
@@ -2265,18 +2384,22 @@ export function AgendaView({ apiBase = "/api", capacidades }: AgendaViewProps) {
                   <div>
                     <label className="mb-1 block text-sm font-medium">{t("agendaPage.tipoHito")}</label>
                     <select
-                      value={form.tipo}
+                      value={form.tipoCitaId ? `p:${form.tipoCitaId}` : form.tipo}
                       onChange={(e) => {
+                        // #1126 — «p:<id>» es un tipo propio: la cita lleva su tipo base en `tipo`.
+                        const v = e.target.value;
+                        const propio = v.startsWith("p:") ? tiposPropios.find((x) => x.id === v.slice(2)) : undefined;
                         // M-20 — si el fin sigue siendo el propuesto para el tipo
                         // anterior, pasa a la duración del nuevo; si alguien lo
                         // tocó, se respeta.
-                        const tipo = e.target.value as EventoForm["tipo"];
+                        const tipo = (propio ? propio.base : v) as EventoForm["tipo"];
                         const ini = new Date(form.inicio).getTime();
                         const fin = form.fin ? new Date(form.fin).getTime() : NaN;
                         const propuesto = Number.isFinite(ini) && fin - ini === minutosTipo(form.tipo) * 60_000;
                         setForm({
                           ...form,
                           tipo,
+                          tipoCitaId: propio?.id ?? null,
                           ...(propuesto ? { fin: toLocalInput(new Date(ini + minutosTipo(tipo) * 60_000)) } : {}),
                         });
                       }}
@@ -2286,6 +2409,13 @@ export function AgendaView({ apiBase = "/api", capacidades }: AgendaViewProps) {
                       <option value="REUNION">{t("agendaPage.tipoReunion")}</option>
                       <option value="FIRMA">{t("agendaPage.tipoFirma")}</option>
                       <option value="OTRO">{t("agendaPage.tipoOtro")}</option>
+                      {tiposOfrecidos(form.tipoCitaId).length > 0 && (
+                        <optgroup label={t("agendaPage.tiposPropiosGrupo")}>
+                          {tiposOfrecidos(form.tipoCitaId).map((x) => (
+                            <option key={x.id} value={`p:${x.id}`}>{x.nombre}</option>
+                          ))}
+                        </optgroup>
+                      )}
                     </select>
                   </div>
 

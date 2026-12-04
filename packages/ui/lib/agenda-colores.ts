@@ -22,8 +22,15 @@ import { z } from 'zod';
  *  - `ocupado`: una cita privada de otro usuario. Va siempre en gris neutro y no
  *    se puede tocar. Es el color de "aquí no puedes mirar", y dejar que se
  *    pintara como una firma o una reunión ya diría algo de ella (#372).
- *  - La lista de categorías. Se pueden cambiar los colores, no inventar tipos:
- *    el tipo de cita es un enum del modelo, no una etiqueta libre.
+ *  - La lista de categorías BASE. El tipo de cita del modelo sigue siendo un enum
+ *    (CONSULTA, REUNION, FIRMA, OTRO) porque de él cuelgan la firma, los campos
+ *    obligatorios y MycoBot.
+ *
+ * #1126 — Encima de esos cuatro, cada notaría puede crear TIPOS PROPIOS («Llamada»,
+ * «Visita a domicilio»…) con nombre y color. Cada uno cuelga de un tipo base y se
+ * comporta como él: una «Visita a domicilio» sobre FIRMA es una firma a todos los
+ * efectos, solo que con su nombre y su color. La cita guarda el tipo base en `tipo`
+ * y el propio en `tipoCitaId`.
  */
 
 export const CATEGORIAS_COLOR = [
@@ -104,11 +111,37 @@ export function categoriaColor(ev: {
   }
 }
 
-/** Color final de un evento, dada la paleta de la notaría. */
+// ───────────────────────── #1126 — tipos de cita propios ─────────────────────────
+
+export const TIPOS_BASE = ['CONSULTA', 'REUNION', 'FIRMA', 'OTRO'] as const;
+export type TipoBase = (typeof TIPOS_BASE)[number];
+
+/** Tope de tipos propios por notaría: el desplegable de la cita tiene que seguir siendo legible. */
+export const MAX_TIPOS_PROPIOS = 30;
+
+export const tipoCitaPropioSchema = z.object({
+  /** Lo genera el servidor al crearlo; la pantalla manda los existentes con su id. */
+  id: z.string().regex(/^[a-z0-9]{6,32}$/).optional(),
+  nombre: z.string().trim().min(1, 'El nombre es obligatorio').max(40, 'Nombre demasiado largo (máx. 40)'),
+  color: hex,
+  base: z.enum(TIPOS_BASE),
+  /** Desactivado: no se ofrece al crear citas, pero las que ya lo llevan conservan nombre y color. */
+  activo: z.boolean().default(true),
+});
+
+export const tiposCitaSchema = z.array(tipoCitaPropioSchema).max(MAX_TIPOS_PROPIOS, `Máximo ${MAX_TIPOS_PROPIOS} tipos`);
+
+export type TipoCitaPropio = Required<z.infer<typeof tipoCitaPropioSchema>>;
+
+/** Color final de un evento, dada la paleta de la notaría (y sus tipos propios). */
 export function colorDeEvento(
-  ev: { kind: string; tipo?: string | null; meta?: Record<string, unknown> | null },
+  ev: { kind: string; tipo?: string | null; tipoCitaId?: string | null; meta?: Record<string, unknown> | null },
   colores: ColoresAgenda,
+  tiposPropios: readonly Pick<TipoCitaPropio, 'id' | 'color'>[] = [],
 ): string {
   const cat = categoriaColor(ev);
-  return cat === 'ocupado' ? COLOR_OCUPADO : colores[cat];
+  if (cat === 'ocupado') return COLOR_OCUPADO;
+  // Un tipo propio borrado deja la cita con el color de su tipo base, no sin color.
+  const propio = ev.kind === 'evento' && ev.tipoCitaId ? tiposPropios.find((t) => t.id === ev.tipoCitaId) : undefined;
+  return propio?.color ?? colores[cat];
 }

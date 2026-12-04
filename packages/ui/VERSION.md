@@ -5,6 +5,19 @@
 
 ---
 
+## 3.2.98 — Agenda: tipos de cita propios de la notaría (#1126) (2026-12-04)
+
+Type: **revision**
+
+- `AgendaView`: el diálogo «Colores» pasa a «Tipos y colores». Además de los colores de los cinco tipos fijos, la
+  notaría puede crear tipos propios (nombre, color, tipo base del que cuelgan, activo). Salen en la leyenda y en el
+  desplegable de la cita (grupo «Tipos de la notaría»); la cita guarda el tipo base en `tipo` y el propio en
+  `tipoCitaId`. Necesita en la app dueña de los datos `GET/PUT {apiBase}/agenda/tipos` (Notaría); si da 404, la
+  agenda sigue con los cuatro tipos de siempre.
+- `lib/agenda-colores`: `TIPOS_BASE`, `tiposCitaSchema`, `TipoCitaPropio`; `colorDeEvento` acepta los tipos propios
+  (un tipo borrado vuelve al color de su base; una cita privada ajena sigue en gris).
+- i18n: claves `agendaPage.tipos*`; «Colores de la agenda» → «Tipos y colores de la agenda».
+
 ## 3.2.84 — «Mi cuenta»: euskera con EUS y valenciano (2026-11-27)
 
 Type: **revision**
