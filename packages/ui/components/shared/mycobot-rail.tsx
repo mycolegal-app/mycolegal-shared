@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { normalizarDocsAdjuntos, type DocsAdjuntos } from "../../lib/docs-adjuntos";
 import { usePathname } from "next/navigation";
 import {
   Library,
@@ -414,14 +415,6 @@ interface ViewerState {
  * Se monta UNA vez en el app-shell de cada app (como <IncidentReporter/>), con
  * `available` calculado server-side a partir de las apps de la org.
  */
-/** #34 — Documentos adjuntos a la conversación, tal como los devuelve `/doc-context`. */
-interface DocsAdjuntos {
-  docs: { id: string; fileName: string; chars: number }[];
-  totalChars: number;
-  maxChars: number;
-  tokensEstimados: number;
-  creditosPorPregunta: number | null;
-}
 
 export function MycoBotRail({
   available = false,
@@ -1292,9 +1285,9 @@ export function MycoBotRail({
             setAttachError(`${file.name}: ${json?.error?.message ?? t("ui.mycobot.attachError")}`);
             continue;
           }
-          const data = (json?.data ?? json) as DocsAdjuntos & { truncated?: boolean; fileName?: string };
-          setAttachedDocs(data);
-          if (data.truncated) setAttachError(t("ui.mycobot.attachTruncated", { name: file.name }));
+          const data = (json?.data ?? json) as { truncated?: boolean } | null;
+          setAttachedDocs(normalizarDocsAdjuntos(data));
+          if (data?.truncated) setAttachError(t("ui.mycobot.attachTruncated", { name: file.name }));
         }
       } catch {
         setAttachError(t("ui.mycobot.attachError"));
@@ -1316,7 +1309,7 @@ export function MycoBotRail({
         { method: "DELETE" },
       ).catch(() => null);
       const json = res?.ok ? await res.json().catch(() => null) : null;
-      setAttachedDocs((json?.data ?? null) as DocsAdjuntos | null);
+      setAttachedDocs(normalizarDocsAdjuntos(json?.data ?? null));
     },
     [conversacionId, baseUrl],
   );
@@ -1339,7 +1332,7 @@ export function MycoBotRail({
     fetch(`${baseUrl}/doc-context?conversacionId=${encodeURIComponent(conversacionId)}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
-        if (vivo && j) setAttachedDocs((j.data ?? j) as DocsAdjuntos);
+        if (vivo && j) setAttachedDocs(normalizarDocsAdjuntos(j.data ?? j));
       })
       .catch(() => {});
     return () => {

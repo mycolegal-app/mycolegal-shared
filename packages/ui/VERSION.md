@@ -5,6 +5,14 @@
 
 ---
 
+## 3.2.99 — MycoBot: adjuntos de la conversación a prueba de respuestas raras (2026-12-04)
+
+Type: **revision**
+
+- `MycoBotRail`: lo que devuelve `{baseUrl}/doc-context` se valida con `normalizarDocsAdjuntos` (`lib/docs-adjuntos`)
+  en los tres sitios donde se guarda. Una app que respondía `{ data: [] }` (la Librería de Redactor) hacía leer
+  `[].docs.length` y tumbaba la pantalla en la primera pregunta de cada conversación (Javier Micó, 4-dic).
+
 ## 3.2.98 — Agenda: tipos de cita propios de la notaría (#1126) (2026-12-04)
 
 Type: **revision**
