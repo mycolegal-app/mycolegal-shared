@@ -1,6 +1,6 @@
 # PLAN TÉCNICO — Plantillas de documento con el motor DocFilling en Legifirma y Pólizas
 
-> Estado: **corte de lanzamiento (F5+F6) en PROD el 27-nov** (legifirma e25bb12, polizas 18f64f3, platform d04effb; e2e TEST 211/0 y 22/0). Micó ya tenía en Config ciudad, colegio y notario firmante: nada que copiar. 27-nov, tarde, en LOCAL: editor CodeMirror (ui 3.2.82), regla común del notario firmante (sharedlib 0.12.50, `server/notarios-firmantes`; Redactor la adopta en su código) y siembra sin `*-config` ni `archivo-personas` (platform 8fece60); TEST/PROD con OK de Carles · Fecha: 16-nov-2026 (rev. 2), 27-nov (código y LOCAL)
+> Estado: **corte de lanzamiento (F5+F6) en PROD el 27-nov** (legifirma e25bb12, polizas 18f64f3, platform d04effb; e2e TEST 211/0 y 22/0). Micó ya tenía en Config ciudad, colegio y notario firmante: nada que copiar. 27-nov, tarde, en LOCAL: editor CodeMirror (ui 3.2.82), regla común del notario firmante (sharedlib 0.12.50, `server/notarios-firmantes`; Redactor la adopta en su código) y siembra sin `*-config` ni `archivo-personas` (platform 8fece60); TEST/PROD con OK de Carles. Revisado 3-dic-2026: F0, F1, F3, F5, F6 y F7 hechas (F1 y F3 con el diseño cambiado: tabla `documento_membrete`); F2 y F4 a medias porque Redactor conserva sus piezas (predefinidos, almacén, `docfilling-lang`) · Fecha: 16-nov-2026 (rev. 2), 27-nov (código y LOCAL)
 > (`sharedlib` + `ui`); consumidoras: `mycolegal-legifirma` y `mycolegal-polizas`; toca también `mycolegal-platform`
 > (esquema compartido) y `mycolegal-redactor` (piezas que se suben a shared).
 >
@@ -207,7 +207,7 @@ El objetivo: que la notaría escriba sus datos una vez y le sirvan en las tres a
 
 ## 4. Fases
 
-### F0 — Medir · *sin código*
+### F0 · Medir · *sin código* ✅
 - [x] D1, D3, D6 y D9 decididas (16-nov).
 - [ ] D4, D5, D7 y D8: valen los valores por defecto si Carles no dice otra cosa.
 - [x] **Medido en PROD el 16-nov** (`runsql.sh`, sólo lectura, con consulta de control y comprobación de que las tablas
@@ -240,7 +240,9 @@ El objetivo: que la notaría escriba sus datos una vez y le sirvan en las tres a
         sí salen (`org.nombre_comercial`, `org.direccion`).
       Se resuelve dentro del plan (§3.6); **arreglo aparte descartado por Carles (16-nov)**.
 
-### F1 — `sharedlib` · repo `shared`
+### F1 · `sharedlib` · repo `shared` ✅
+
+> Revisión 3-dic-2026: hecho en shared `b2996e2` (sharedlib 0.12.49: `packages/sharedlib/document-docfilling.ts` + test, `carta-generica.ts`, `document-templates.ts` con `bodyFormat: 'DOCFILLING'`) y `75408fd` (sharedlib 0.12.50, `server/notarios-firmantes.ts`). Las casillas de abajo no se marcaron en su día. El almacén del membrete no es la escalera de `DocfillingPlantillaEstilo` sino la tabla `documento_membrete` (desviación 1 de las Notas).
 - [ ] `BodyFormat` + `'DOCFILLING'`.
 - [ ] Subpath `document-docfilling`: `componerPlantillaDocFilling` (→ markdown + warnings), `validarPlantillaDocumento`,
       `textoPlano` (#127).
@@ -250,16 +252,22 @@ El objetivo: que la notaría escriba sus datos una vez y le sirvan en las tres a
 - [ ] Tests: condición, `ELSE`, `FOR EACH` con lista JSON, formatos en `es` y `ca`, campo vacío (D4), inyección,
       campo fuera de catálogo, `SYSTEM:` desconocido, directiva prohibida, W056 filtrado, escalera sin caer en `TODOS`.
 
-### F2 — Redactor sobre las piezas subidas · repo `redactor`
+### F2 · Redactor sobre las piezas subidas · repo `redactor` ⏳
+
+> Revisión 3-dic-2026: solo la regla del notario firmante es común (`redactor/src/lib/generacion/predefinidos.ts:19` importa `sharedlib/server/notarios-firmantes`). `predefinidos.ts`, `plantillas/almacen.ts` y la escalera siguen en Redactor (desviación 3 de las Notas: «Redactor no se toca»).
 - [ ] `predefinidos.ts`, `plantillas/almacen.ts` y la escalera pasan a importar de `sharedlib`. **Sin cambio de
       resultado**: comparar `predefinidosDeOrg` y la plantilla elegida antes y después en las organizaciones de LOCAL,
       y regenerar una escritura de referencia.
 
-### F3 — Esquema compartido · repo `platform`
+### F3 · Esquema compartido · repo `platform` ✅
+
+> Revisión 3-dic-2026: resuelto con otro diseño — tabla `documento_membrete` (platform `672ec2b`, migración `20261127030000_documento_membrete`, idempotente en `d04effb`) en lugar del ámbito `DOCUMENTO` en `DocfillingPlantillaEstilo` (desviación 1 de las Notas).
 - [ ] Ámbito `DOCUMENTO` en `DocfillingPlantillaEstilo` (D9), con un solo Word activo por `ambitoCodigo` (migración en el esquema canónico; ojo con la memoria
       *«migración platform sola: --force»*). Espejos de Prisma de Redactor, Legifirma y Pólizas al día.
 
-### F4 — `ui`: modo DocFilling del editor · repo `shared`
+### F4 · `ui`: modo DocFilling del editor · repo `shared` ⏳
+
+> Revisión 3-dic-2026: modo DocFilling hecho (`ui/components/shared/docfilling-template-editor.tsx`, `document-templates-manager.tsx`, ui 3.2.81 en `b2996e2`) y editor CodeMirror propio (`ui/components/shared/docfilling-code-editor.tsx`, `75408fd`). Falta la primera casilla: `docfilling-lang`/`docfilling-theme` siguen en `redactor/src/components/codigo/` y Redactor no importa de `ui` (el editor de `ui` es uno «ligero» distinto, a propósito).
 - [ ] `docfilling-lang`/`docfilling-theme` a `ui`; Redactor importa de `ui`.
 - [ ] Modo `DOCFILLING` de `DocumentTemplatesManager` (§3.5): editor, paleta en dos grupos, diagnósticos, vista previa
       en pantalla + Word de prueba, apartado Membrete.
@@ -267,7 +275,9 @@ El objetivo: que la notaría escriba sus datos una vez y le sirvan en las tres a
       devolver 422 con `diagnostics`; rutas de membrete).
 - [ ] i18n (`ui.documentTemplates.*`) en los cuatro idiomas.
 
-### F5 — Legifirma
+### F5 · Legifirma ✅
+
+> Revisión 3-dic-2026: legifirma `e25bb12` (27-nov), en `main`. Rutas `api/admin/document-templates/{preview,[eventKey]/membrete}`, `actuaciones/[id]/provision-recibo` y `oficio`; `src/lib/config-seed.ts:10` retira las claves `notaria_*`.
 - [ ] Rutas de plantillas (`api/admin/document-templates`, `[eventKey]`, `preview`) con F1; rutas de membrete.
 - [ ] `RECIBO_PROVISION` y `OFICIO_TRASLADO` reescritas en DocFilling (D3, D5, D8). `buildOficioMacros` adelgaza:
       entrega `TIPO_DOC`, `ORDEN_FOLIOS` y la fecha en ISO; **desaparecen** las cuatro macros derivadas y `fechaLarga`.
@@ -278,7 +288,9 @@ El objetivo: que la notaría escriba sus datos una vez y le sirvan en las tres a
 - [ ] Generar el recibo y el oficio (escritura y póliza) con el Word de Micó y con la carta genérica, y abrirlos en Word
       (memoria *«.xlsx de script: abrir con Excel»*: vale igual para un `.docx`).
 
-### F6 — Pólizas
+### F6 · Pólizas ✅
+
+> Revisión 3-dic-2026: polizas `7646a39` (arreglo de partida) y `18f64f3` (27-nov), en `main`.
 - [ ] **Partir de `polizas` 7646a39 (B&F, 27-nov, arreglo de PROD)** y conservar su comportamiento: vuelven los
       comparecientes (en el modelo viejo, `applyTemplateMacros(…, raw)` los sustituye sin escapar en la misma pasada;
       con DocFilling, la lista JSON + `FOR EACH` lo sustituye), `nombresDeActos` (nombre del acto del catálogo de Notaría,
@@ -293,7 +305,9 @@ El objetivo: que la notaría escriba sus datos una vez y le sirvan en las tres a
       LOCAL por si hay filas de prueba, que se borran.
 - [ ] Mantenimientos → Intervención pasa a `DocumentTemplatesManager` en modo DocFilling.
 
-### F7 — Pruebas y despliegue
+### F7 · Pruebas y despliegue ✅
+
+> Revisión 3-dic-2026: el corte F5+F6 está en PROD el 27-nov según el `> Estado:` (e2e TEST 211/0 y 22/0); no verificable desde el código. Lo de la tarde del 27-nov (CodeMirror, `notarios-firmantes`, siembra `8fece60`) quedó en LOCAL con TEST/PROD pendientes del OK de Carles; no he podido comprobar si ya subió.
 - [ ] e2e LOCAL sólo de los specs afectados: editar, error de validación visible, subir membrete, Word de prueba y
       generación del recibo, del oficio y de la diligencia (castellano y catalán).
 - [ ] Publicar `sharedlib` y `ui` **a mano** si hay sesiones paralelas (`publish-package.sh ui` re-sincroniza las

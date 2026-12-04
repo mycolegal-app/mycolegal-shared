@@ -1,6 +1,6 @@
 # PLAN TÉCNICO — Datos de contactos en las plantillas DocFilling: `{{SYSTEM:CONTACT<…>}}`
 
-> Estado: **Decisiones D1–D6 cerradas por Carles (24-nov-2026, §6). Sin código. Siguiente: F1** · Fecha: 23-nov-2026, revisado 24-nov-2026 · Repo dueño: `mycolegal-shared` (`packages/docfilling-core`)
+> Estado: **Decisiones D1–D6 cerradas por Carles (24-nov-2026, §6). Revisado 3-dic-2026: F0 y F2 (motor) hechas, F3 (Redactor) hecha salvo el autocompletado del editor; F1 con la migración hecha y los datos de Micó sin comprobar; F4 (Notaría), F5 (biblioteca) y F6 (despliegue) pendientes** · Fecha: 23-nov-2026, revisado 24-nov-2026 · Repo dueño: `mycolegal-shared` (`packages/docfilling-core`)
 >
 > **Repos afectados:**
 > - `mycolegal-shared`: `docfilling-core` (sintaxis, validador, motor).
@@ -192,17 +192,70 @@ En la carga de la biblioteca, una auditoría nueva **«contactos»**:
 
 ## 7. Fases
 
-| Fase | Qué | Quién | Tamaño aprox. |
-|---|---|---|---|
-| **F0** | Decisiones D1–D6 y, con Tramitación, confirmar que se puede ensanchar `codigoLocal` | Carles, B&F | — |
-| **F1** | **Datos.** Migración: `codigoLocal` a VarChar(32) e índice único parcial `(orgId, codigoLocal)`. Alta en los Contactos de **Micó** de las gestorías que hoy escribe a mano la plantilla (con código, NIF, domicilio, teléfono y correo, sacados del texto actual y repasados con Iván; GRUPO BC en dos: `GRUPO_BC_BS` y `GRUPO_BC_CB`), y códigos a las cuatro de portal vinculadas | B&F (migración), Catálogo e Iván (datos) | 1,5 j |
-| **F2** | **Motor** (`docfilling-core`): parser y validador de las herramientas `SYSTEM:HERRAMIENTA<…>` (`CONTACT`, `CONTACTS`, `COMPUTE`; regla de los `< >` frente a los operadores, §4.5), selección (código, variable, patrón), campos compuestos, formatos, condiciones, huecos y avisos, `contactosReferidos()`. Tests, incluidos los de unicidad y acentos. Manual de sintaxis (`redactor/docs/sintaxis/`, cuyos ejemplos son test). Publicar versión | B&F | 2–3 j |
-| **F3** | **Redactor**: leer los contactos con código de la organización y pasarlos a `compose`; expandir `SYSTEM:CONTACTS` en las opciones; puerta de «dar por buena» con huecos de contacto; `valoresFuente`; autocompletar códigos en el editor de la biblioteca | B&F | 2 j |
-| **F4** | **Notaría**: en Contactos, elegir el tipo (GESTORÍA, BANCO, ASESOR) con el permiso `clientes:tipoExterno:write` y el campo «Código para plantillas», obligatorio y único en la notaría cuando el tipo es gestoría | B&F | 1 j |
-| **F5** | **Biblioteca**: reescribir `PARR_TRAMITACION_REGISTRAL_3_REPRESENTANTE_CB` y su VAR. Una sola frase de designación con campos condicionados, la comunicación de aranceles leyendo `EMAIL`/`TELEFONO` y las opciones desde `SYSTEM:CONTACTS<tipo=GESTORIA>`. Auditoría «contactos» en la carga. Comprobar con el motor los casos de la #1103 (E-Ulises, GARSA, GRUPO BC por banco, sin gestoría) | Catálogo | 1 j |
-| **F6** | LOCAL → prueba de Redactor (cancelación Sabadell) → TEST con e2e → PROD. El orden importa: los contactos de Micó dados de alta **antes** que la biblioteca que los lee | Todos, con el OK de Carles en cada entorno | — |
+> Las fases estaban en una tabla (Fase | Qué | Quién | Tamaño aprox.); el 3-dic-2026 se pasan a encabezados con el mismo texto.
 
 Total aproximado: **8 jornadas**, la mayor parte de B&F.
+
+### F0 · Decisiones ✅
+
+> Revisión 3-dic-2026: D1–D6 cerradas (§6); el ensanche de `codigoLocal` se hizo (platform `b11319b`).
+
+Decisiones D1–D6 y, con Tramitación, confirmar que se puede ensanchar `codigoLocal`
+
+- Quién: Carles, B&F
+- Tamaño aprox.: —
+
+### F1 · Datos ⏳
+
+> Revisión 3-dic-2026: la migración está hecha (platform `b11319b`, `clientes.codigoLocal` VarChar(32) + único por org; `schema.prisma:791`). El alta de las gestorías en los Contactos de Micó es dato de BD y no se ha podido comprobar desde el código.
+
+**Datos.** Migración: `codigoLocal` a VarChar(32) e índice único parcial `(orgId, codigoLocal)`. Alta en los Contactos de **Micó** de las gestorías que hoy escribe a mano la plantilla (con código, NIF, domicilio, teléfono y correo, sacados del texto actual y repasados con Iván; GRUPO BC en dos: `GRUPO_BC_BS` y `GRUPO_BC_CB`), y códigos a las cuatro de portal vinculadas
+
+- Quién: B&F (migración), Catálogo e Iván (datos)
+- Tamaño aprox.: 1,5 j
+
+### F2 · Motor (`docfilling-core`) ✅
+
+> Revisión 3-dic-2026: hecho en shared `e52d43c` (`docfilling-core/src/syntax/herramientas.ts`, validador E930–E933, `herramientasReferidas` en lugar de `contactosReferidos`) y manual de sintaxis en redactor `43c6fa2`. La selección por código/patrón y los acentos los resuelve Redactor (`contactos.ts`), no el motor («docfilling-core no calcula»).
+
+**Motor** (`docfilling-core`): parser y validador de las herramientas `SYSTEM:HERRAMIENTA<…>` (`CONTACT`, `CONTACTS`, `COMPUTE`; regla de los `< >` frente a los operadores, §4.5), selección (código, variable, patrón), campos compuestos, formatos, condiciones, huecos y avisos, `contactosReferidos()`. Tests, incluidos los de unicidad y acentos. Manual de sintaxis (`redactor/docs/sintaxis/`, cuyos ejemplos son test). Publicar versión
+
+- Quién: B&F
+- Tamaño aprox.: 2–3 j
+
+### F3 · Redactor ⏳
+
+> Revisión 3-dic-2026: hecho en redactor `9a7c230` (`src/lib/generacion/contactos.ts`, `herramientas-tarea.ts`), con `811e69a`, `8795e50`, `db340dd`, `05e2aba`; la puerta de «dar por buena» está en `revision.ts`. Falta el autocompletado de códigos en el editor de la biblioteca (no hay rastro de `CONTACT` en `redactor/src/components` ni en `ui/components`).
+
+**Redactor**: leer los contactos con código de la organización y pasarlos a `compose`; expandir `SYSTEM:CONTACTS` en las opciones; puerta de «dar por buena» con huecos de contacto; `valoresFuente`; autocompletar códigos en el editor de la biblioteca
+
+- Quién: B&F
+- Tamaño aprox.: 2 j
+
+### F4 · Notaría
+
+> Revisión 3-dic-2026: sin código. Ni `notaria/src` ni `shared/packages/ui/components` usan `codigoLocal`; el permiso `clientes:tipoExterno:write` ya existía (notaria `e7ba90a`), pero falta el campo «Código para plantillas».
+
+**Notaría**: en Contactos, elegir el tipo (GESTORÍA, BANCO, ASESOR) con el permiso `clientes:tipoExterno:write` y el campo «Código para plantillas», obligatorio y único en la notaría cuando el tipo es gestoría
+
+- Quién: B&F
+- Tamaño aprox.: 1 j
+
+### F5 · Biblioteca
+
+> Revisión 3-dic-2026: sin evidencia en git; la biblioteca vive en el Drive y no se ha comprobado `PARR_TRAMITACION_REGISTRAL_3_REPRESENTANTE_CB`.
+
+**Biblioteca**: reescribir `PARR_TRAMITACION_REGISTRAL_3_REPRESENTANTE_CB` y su VAR. Una sola frase de designación con campos condicionados, la comunicación de aranceles leyendo `EMAIL`/`TELEFONO` y las opciones desde `SYSTEM:CONTACTS<tipo=GESTORIA>`. Auditoría «contactos» en la carga. Comprobar con el motor los casos de la #1103 (E-Ulises, GARSA, GRUPO BC por banco, sin gestoría)
+
+- Quién: Catálogo
+- Tamaño aprox.: 1 j
+
+### F6 · Despliegue LOCAL → TEST → PROD
+
+LOCAL → prueba de Redactor (cancelación Sabadell) → TEST con e2e → PROD. El orden importa: los contactos de Micó dados de alta **antes** que la biblioteca que los lee
+
+- Quién: Todos, con el OK de Carles en cada entorno
+- Tamaño aprox.: —
 
 ## 8. Riesgos
 

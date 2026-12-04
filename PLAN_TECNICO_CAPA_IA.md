@@ -1,6 +1,6 @@
 # PLAN TÉCNICO — Capa común de IA en `ai-core`: la plataforma, independiente de Vertex
 
-> Estado: **⏸ listo para lanzar, en espera (24-nov, Carles: «lo lanzaremos en otro momento»).** F0 hecha (22-nov): `vertex-gemini` a mano, AI SDK para el resto, tipos cerrados. Lo siguiente, cuando se lance, es F1 (§10) · Fecha: 21-nov-2026 · Repo dueño: `mycolegal-shared` (`packages/ai-core`)
+> Estado: **⏸ listo para lanzar, en espera (24-nov, Carles: «lo lanzaremos en otro momento»).** F0 hecha (22-nov): `vertex-gemini` a mano, AI SDK para el resto, tipos cerrados. Lo siguiente, cuando se lance, es F1 (§10). Revisado 3-dic-2026: sigue igual; F1–F10 marcadas ⏸ (no hay `tipos.ts`, `cliente.ts` ni adaptadores en `packages/ai-core/src`; el último commit de `ai-core` es del 15-nov) · Fecha: 21-nov-2026 · Repo dueño: `mycolegal-shared` (`packages/ai-core`)
 >
 > **Repos afectados:**
 > - `mycolegal-shared`: `ai-core` y, para vaciarlo, `sharedlib`.
@@ -325,67 +325,67 @@ El AI SDK (`ai`) ya tiene proveedores para Vertex, OpenAI-compatible, Anthropic 
 
 Estimación total: **16–19 jornadas**.
 
-### F0 · Prueba del AI SDK y cierre del diseño (1 j)
+### F0 · Prueba del AI SDK y cierre del diseño (1 j) ✅
 - [x] Script en el scratchpad con las cinco preguntas de §3.9 contra Vertex en LOCAL.
 - [x] Resultado anotado en §3.9 y decisión en §8 (22-nov): Gemini a mano, AI SDK para el resto.
 - [x] Tipos de §3.3 cerrados (22-nov): añadidos `muestreo`, `ordenPropiedades`, regla de `resultado`, `cache` con el sistema dentro y solo UE, y `OpcionesConversacion` (`porVuelta`, `alAgotar`, `alTexto`, `vueltas`).
 
-### F1 · Núcleo de `ai-core` (2 j)
+### F1 · Núcleo de `ai-core` (2 j) ⏸
 - [ ] `tipos.ts`, `errores.ts`, `cliente.ts` y la cadena (§3.4) con un adaptador de pruebas en memoria.
 - [ ] Mover a `ai-core` lo que hoy está en `sharedlib`: reintentos y plazo, anotación de uso (sigue llamando a `recordLlmCall` de `sharedlib/server/llm-usage`, que **no** se mueve: lo usa también la facturación) y aviso de llamada lenta.
 - [ ] IA grabada genérica (etapa 5), con la misma semántica que la de Redactor: `IA_GRABADA_DIR`, usuarios `@e2e-shared.local`, cabecera `x-ia-grabada: no`, y la normalización de `GEN-AAAA-N` y de la hora.
 - [ ] Pruebas unitarias por etapa: contingencia, candado, capacidades, reintentos e IA grabada.
 - **Hecho cuando:** `ai-core` tiene la interfaz completa y la prueba de la cadena pasa con el adaptador de pruebas. Ninguna app cambia todavía.
 
-### F2 · Adaptador `vertex-gemini` con paridad exacta (3 j)
+### F2 · Adaptador `vertex-gemini` con paridad exacta (3 j) ⏸
 - [ ] `generar`, `generarEnVivo`, `conversar` (con `opaco` = `thoughtSignature`), `cache` (`cachedContents`), imagen, PDF y audio en línea, `gs://`, `thinkingBudget`/`thinkingLevel`, embeddings `:predict` y voz.
 - [ ] **Pruebas de paridad:** capturar en LOCAL el cuerpo que envía hoy cada uno de los 24 sitios de §2.2, por ejemplo con un interruptor de entorno que escriba el cuerpo en un fichero. Comprobar que el adaptador, a partir de la petición neutra equivalente, produce **el mismo JSON**. Una prueba por sitio.
 - [ ] Conversión JSON Schema → `responseSchema` probada con todos los esquemas actuales.
 - [ ] Normalización de la respuesta: `candidates` → `Respuesta`, incluido `finishReason` → `finalizacion` y los bloqueos de seguridad.
 - **Hecho cuando:** las 24 pruebas de paridad pasan y la contabilidad de tokens coincide con la de hoy en las respuestas capturadas.
 
-### F3 · Catálogo y registro de modelos (1 j)
+### F3 · Catálogo y registro de modelos (1 j) ⏸
 - [ ] Migración en `platform` (§3.7) con el relleno de `adaptador` desde `provider`.
 - [ ] Espejo de `AiModel` en los 5 `schema.prisma` consumidores (solo lectura, sin migración propia, como hoy).
 - [ ] `registro.ts` en `ai-core`. `sharedlib/server/model-endpoint.ts` queda como envoltorio obsoleto que delega, para las apps aún sin migrar.
 - [ ] La materialización de categorías de `PLAN_TECNICO_CATEGORIAS_MODELO` sigue intacta: `ai_task_models` no cambia.
 
-### F4 · Migración, tanda 1: Tramitación y Tributos (1,5 j)
+### F4 · Migración, tanda 1: Tramitación y Tributos (1,5 j) ⏸
 - [ ] Tramitación: `vertex-extract.ts` → `generar` con `documento { uri: gs://… }` y salida JSON. Borrar su `geminiOnlyUrl`.
 - [ ] Tributos: `normativa/vertex.ts` y `extraccion.ts` → `generar` con salida JSON (extracción y juez) y `embeber({ indice: 'normativa' })`.
 - [ ] Specs afectados en LOCAL. Comparar 10 extracciones reales antes y después: tiene que salir el mismo JSON (Vertex a temperatura 0 es casi determinista).
 - **Por qué primero:** son pequeñas, tienen JSON con estructura fija y fileData, y validan la paridad sin herramientas ni streaming.
 
-### F5 · Migración, tanda 2: Web y Platform (2 j)
+### F5 · Migración, tanda 2: Web y Platform (2 j) ⏸
 - [ ] Web: `recepcion.ts` y `cms-agent.ts` → `conversar`; `creador-textos.ts` → `generar` con JSON. Borrar `web/src/lib/model-endpoint.ts`.
 - [ ] Platform: `vertex-ocr.ts` (imagen/PDF), `vertex-transcribe.ts` (`transcribir`), `vertex-tts.ts` (`sintetizarVoz` en vivo) y `vertex-probe.ts` (pasa a ser la comprobación por adaptador de F9). Borrar `platform/src/lib/model-endpoint.ts`.
 - [ ] Specs afectados de Web (recepción, CMS) y de MycoBot por voz en LOCAL.
 
-### F6 · Migración, tanda 3: Consultor (2 j)
+### F6 · Migración, tanda 3: Consultor (2 j) ⏸
 - [ ] Reescribir por dentro `generateAnswer`, `generateWithTools`, `summarizeConversation` y `llmGenerate` sobre `ai-core`, **sin cambiar su firma**: los 28 consumidores no se tocan.
 - [ ] `vertex-stream.ts` → `generarEnVivo`. La caché de doctrina → `Peticion.cache`. Embeddings → `embeber({ indice: … })`. `descripcion/generar.ts` → `generar`.
 - [ ] El despacho a Claude de `llmGenerate` sale de Consultor: lo hace el adaptador `anthropic`.
 - [ ] Casos del Revisor y specs de MycoBot doctrina en LOCAL. Comparar 10 respuestas de doctrina antes y después (mismas citas).
 
-### F7 · Migración, tanda 4: Redactor (3 j)
+### F7 · Migración, tanda 4: Redactor (3 j) ⏸
 - [ ] `vertex.ts`: `generar`, `generarDeTarea` y `generarEnVivo` pasan a recibir una petición neutra. Los 10 módulos de §2.2 dejan de construir cuerpos Gemini.
 - [ ] `mycobot/agente.ts` y `turno-chat.ts` → `conversar`. Se borra la copia temporal del bucle (deuda de F6 de `PLAN_TECNICO_REDACTOR_UI`).
 - [ ] Caché explícita de `extraer.ts` y `evaluacion-requisitos.ts` → `Peticion.cache`.
 - [ ] `ia-grabada.ts` → se borra; la hace la etapa 5. **Una sola vez se pierde lo grabado**, porque la clave pasa a calcularse sobre la petición neutra: hay que volver a grabar (~1,5 € por pasada completa).
 - [ ] Runner de escrituras de referencia (0501) y suite de Redactor completa una vez en LOCAL (ver [[feedback_e2e_test_solo_antes_de_prod]]).
 
-### F8 · Cierre y guardas (1 j)
+### F8 · Cierre y guardas (1 j) ⏸
 - [ ] Comprobación automática en cada repo de app, en las pruebas o en el build: prohibido fuera de `node_modules/@mycolegal-app/ai-core` `aiplatform.googleapis.com`, `candidates[`, `generationConfig`, `functionDeclarations`, `responseSchema`, `chat/completions`, `rawPredict` y `google-auth-library` para llamadas de IA.
 - [ ] Retirar `sharedlib/vertex.ts` y `sharedlib/server/model-endpoint.ts` (o dejarlos como envoltorios marcados obsoletos si algo fuera de las apps los usa), y las columnas `provider`, `verb`, `audio` y `tts` de `ai_models`.
 - [ ] Documentación: `ai-core/README.md` con la interfaz, la cadena y cómo se escribe un adaptador.
 
-### F9 · Adaptador `openai-compatible` y Admin (2,5 j)
+### F9 · Adaptador `openai-compatible` y Admin (2,5 j) ⏸
 - [ ] Adaptador completo (§3.5) sobre `@ai-sdk/openai-compatible`, traduciendo `Peticion`/`Respuesta` ⇄ `generateText`/`streamText` y `Mensaje.opaco` ⇄ `providerOptions`; pruebas unitarias de traducción con respuestas de ejemplo.
 - [ ] Comprobación por adaptador: una llamada real mínima por capacidad (texto, herramienta, JSON, imagen) que rellena `capacidades`. Admin › Modelos IA disponibles: alta por adaptador con dirección base, `modeloProveedor`, `secretRef` y `soloLocal`.
 - [ ] Prueba real en LOCAL contra **mac-mini-ai** (Splash) y/o **OpenRouter**, según lo que haya. Asignar desde Admin una tarea de cada tipo (texto, herramientas, JSON, streaming) y comprobar que funciona **sin tocar ninguna app**.
 - **Hecho cuando:** se cumple el criterio de aceptación 3 de §6. A partir de aquí `PLAN_TECNICO_LLM_LOCALES` puede seguir con su F3.
 
-### F10 · Opcional
+### F10 · Opcional ⏸
 - [ ] Completar el adaptador `anthropic` cuando haya cuota de Claude en Vertex UE.
 - [ ] Adaptador `mistral` nativo, si su interfaz OpenAI-compatible se queda corta (OCR o audio de Mistral).
 
