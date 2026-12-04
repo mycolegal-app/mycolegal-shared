@@ -252,7 +252,10 @@ El objetivo: que la notaría escriba sus datos una vez y le sirvan en las tres a
 - [ ] Tests: condición, `ELSE`, `FOR EACH` con lista JSON, formatos en `es` y `ca`, campo vacío (D4), inyección,
       campo fuera de catálogo, `SYSTEM:` desconocido, directiva prohibida, W056 filtrado, escalera sin caer en `TODOS`.
 
-### F2 · Redactor sobre las piezas subidas · repo `redactor` ⏳
+### F2 · Redactor sobre las piezas subidas · repo `redactor` ⛔
+
+> **3-dic-2026 (Carles): ⛔ descartada.** Redactor no se toca y sigue con su `predefinidos.ts`,
+> almacén y escalera. Lo único que comparte, el notario firmante común (`notariosFirmantes`), ya está en uso.
 
 > Revisión 3-dic-2026: solo la regla del notario firmante es común (`redactor/src/lib/generacion/predefinidos.ts:19` importa `sharedlib/server/notarios-firmantes`). `predefinidos.ts`, `plantillas/almacen.ts` y la escalera siguen en Redactor (desviación 3 de las Notas: «Redactor no se toca»).
 - [ ] `predefinidos.ts`, `plantillas/almacen.ts` y la escalera pasan a importar de `sharedlib`. **Sin cambio de
@@ -265,7 +268,10 @@ El objetivo: que la notaría escriba sus datos una vez y le sirvan en las tres a
 - [ ] Ámbito `DOCUMENTO` en `DocfillingPlantillaEstilo` (D9), con un solo Word activo por `ambitoCodigo` (migración en el esquema canónico; ojo con la memoria
       *«migración platform sola: --force»*). Espejos de Prisma de Redactor, Legifirma y Pólizas al día.
 
-### F4 · `ui`: modo DocFilling del editor · repo `shared` ⏳
+### F4 · `ui`: modo DocFilling del editor · repo `shared` ✅
+
+> **3-dic-2026 (Carles): ✅ con lo hecho.** Se descarta (⛔) mover `docfilling-lang`/`docfilling-theme`
+> de Redactor a `ui`: Redactor sigue con los suyos y el editor de `ui` es el ligero ya entregado.
 
 > Revisión 3-dic-2026: modo DocFilling hecho (`ui/components/shared/docfilling-template-editor.tsx`, `document-templates-manager.tsx`, ui 3.2.81 en `b2996e2`) y editor CodeMirror propio (`ui/components/shared/docfilling-code-editor.tsx`, `75408fd`). Falta la primera casilla: `docfilling-lang`/`docfilling-theme` siguen en `redactor/src/components/codigo/` y Redactor no importa de `ui` (el editor de `ui` es uno «ligero» distinto, a propósito).
 - [ ] `docfilling-lang`/`docfilling-theme` a `ui`; Redactor importa de `ui`.
