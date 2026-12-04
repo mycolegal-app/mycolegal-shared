@@ -14,6 +14,7 @@ import {
   writeClasesSel,
   CLASES_CHANGED_EVENT,
 } from "../../lib/biblioteca-clases";
+import { readTemasSel, writeTemasSel, TEMAS_CHANGED_EVENT } from "../../lib/biblioteca-temas";
 // Color por CLASE: espejo de la leyenda de la Biblioteca del Consultor, compartido
 // con el rail de MycoBot. Tenía su propia copia, que se quedó sin las clases
 // nuevas y con el color viejo de LEGISLACION_AUTONOMICA y GUIAS (ver #946).
@@ -54,6 +55,9 @@ export function FuentesModal({ open, onClose, fuentesUrl }: FuentesModalProps) {
   const [error, setError] = useState<string | null>(null);
   const [fuentesSel, setFuentesSel] = useState<string[] | null>(null);
   const [clasesSel, setClasesSel] = useState<string[] | null>(null);
+  // #1131 — temas (Aranceles, Fiscalidad…): ortogonales a las clases. `null` = sin tema.
+  const [temas, setTemas] = useState<{ tema: string; count: number }[]>([]);
+  const [temasSel, setTemasSel] = useState<string[] | null>(null);
   // #674/#675 — Estado del modal, no de la selección guardada. Ver `limpiarTodas`.
   const [despejado, setDespejado] = useState(false);
 
@@ -62,6 +66,7 @@ export function FuentesModal({ open, onClose, fuentesUrl }: FuentesModalProps) {
     if (!open) return;
     setFuentesSel(readFuentesSel());
     setClasesSel(readClasesSel());
+    setTemasSel(readTemasSel());
     // #674 — Abrir siempre muestra lo que hay guardado: un despeje que no llegó
     // a usarse no debe sobrevivir al cierre del modal.
     setDespejado(false);
@@ -72,6 +77,10 @@ export function FuentesModal({ open, onClose, fuentesUrl }: FuentesModalProps) {
       .then(async (r) => {
         if (!r.ok) throw new Error(await apiErrorFromResponse(t, r));
         const json = await r.json();
+        const ts = json?.data?.temas ?? json?.temas;
+        if (!cancel && Array.isArray(ts)) {
+          setTemas(ts.map((x: { tema: string; count: number }) => ({ tema: String(x.tema), count: Number(x.count) || 0 })));
+        }
         return (json?.data?.fuentes ?? json?.fuentes ?? []) as FuenteCatalogoDTO[];
       })
       .then((f) => {
@@ -92,11 +101,14 @@ export function FuentesModal({ open, onClose, fuentesUrl }: FuentesModalProps) {
   useEffect(() => {
     const onF = () => setFuentesSel(readFuentesSel());
     const onC = () => setClasesSel(readClasesSel());
+    const onT = () => setTemasSel(readTemasSel());
     window.addEventListener(FUENTES_CHANGED_EVENT, onF);
     window.addEventListener(CLASES_CHANGED_EVENT, onC);
+    window.addEventListener(TEMAS_CHANGED_EVENT, onT);
     return () => {
       window.removeEventListener(FUENTES_CHANGED_EVENT, onF);
       window.removeEventListener(CLASES_CHANGED_EVENT, onC);
+      window.removeEventListener(TEMAS_CHANGED_EVENT, onT);
     };
   }, []);
 
@@ -168,8 +180,18 @@ export function FuentesModal({ open, onClose, fuentesUrl }: FuentesModalProps) {
     [clasesSel, allClases],
   );
 
+  const toggleTema = (tema: string) => {
+    const current = temasSel ?? [];
+    const next = current.includes(tema) ? current.filter((x) => x !== tema) : [...current, tema];
+    const value = next.length ? next : null;
+    setTemasSel(value);
+    writeTemasSel(value);
+  };
+
   const resetAll = () => {
     setDespejado(false);
+    setTemasSel(null);
+    writeTemasSel(null);
     setFuentesSel(null);
     writeFuentesSel(null);
     setClasesSel(null);
@@ -230,6 +252,34 @@ export function FuentesModal({ open, onClose, fuentesUrl }: FuentesModalProps) {
           {error && <p className="text-xs text-red-500">{error}</p>}
           {!loading && !error && familias.length === 0 && (
             <p className="text-xs text-gray-400">{t("ui.fuentes.empty")}</p>
+          )}
+
+          {/* #1131 — TEMAS: lo que trata el documento, sea de la clase que sea. Ninguno = no acota. */}
+          {temas.length > 0 && (
+            <div className="mb-4 rounded-md border border-cyan-100 bg-cyan-50/60 p-2.5 dark:border-gray-700 dark:bg-gray-900/30" data-testid="fuentes-temas">
+              <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500">{t("ui.fuentes.temasTitulo")}</div>
+              <p className="mb-2 text-[11px] text-gray-500">{t("ui.fuentes.temasHelp")}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {temas.map((x) => {
+                  const sel = (temasSel ?? []).includes(x.tema);
+                  return (
+                    <button
+                      key={x.tema}
+                      type="button"
+                      onClick={() => toggleTema(x.tema)}
+                      aria-pressed={sel}
+                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition-colors ${
+                        sel ? "border-cyan-700 bg-cyan-700 text-white" : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200"
+                      }`}
+                    >
+                      {sel && <Check className="h-2.5 w-2.5 shrink-0" />}
+                      <span>{t(`ui.mycobot.temas.${x.tema}`) || x.tema}</span>
+                      <span className="opacity-70">{x.count.toLocaleString()}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           )}
 
           {familias.map((g) => (

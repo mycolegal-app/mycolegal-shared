@@ -1055,6 +1055,8 @@
       "trashOptionDeleteDesc": "Borra o usuario e todos os seus accesos da organización. Acción irreversible."
     },
     "fuentes": {
+      "temasTitulo": "Temas",
+      "temasHelp": "O que trata o documento, sexa da clase que sexa. Se marcas un, MycoBot busca só no dese tema (e nas clases e fontes marcadas abaixo).",
       "title": "Fontes do corpus",
       "help": "Activa ou desactiva as fontes e clases que MycoBot e a Biblioteca teñen en conta.",
       "loading": "Cargando fontes…",
@@ -1088,6 +1090,8 @@
       "error": "Non se puido transcribir. Volve tentalo."
     },
     "mycobot": {
+      "temasBadge": "Tema: {temas}",
+      "temas": {"aranceles": "Aranceis", "fiscalidad": "Fiscalidade", "protocolo-electronico": "Protocolo electrónico"},
       "railAria": "Abrir MycoBot — asistente de resolucións",
       "title": "MycoBot",
       "subtitle": "Asistenta IA para notarías",

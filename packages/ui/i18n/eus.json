@@ -1055,6 +1055,8 @@
       "trashOptionDeleteDesc": "Erabiltzailea eta bere sarbide guztiak erakundetik ezabatzen ditu. Ekintza itzulezina."
     },
     "fuentes": {
+      "temasTitulo": "Gaiak",
+      "temasHelp": "Dokumentuak lantzen duena, edozein motatakoa izanda ere. Bat markatzen baduzu, MycoBotek gai horretakoan bakarrik bilatzen du (eta behean markatutako mota eta iturrietan).",
       "title": "Corpusaren iturriak",
       "help": "Aktibatu edo desaktibatu MycoBotek eta Liburutegiak kontuan hartzen dituzten iturriak eta klaseak.",
       "loading": "Iturriak kargatzen…",
@@ -1088,6 +1090,8 @@
       "error": "Ezin izan da transkribatu. Saiatu berriro."
     },
     "mycobot": {
+      "temasBadge": "Gaia: {temas}",
+      "temas": {"aranceles": "Arantzelak", "fiscalidad": "Fiskalitatea", "protocolo-electronico": "Protokolo elektronikoa"},
       "railAria": "Ireki MycoBot — ebazpenen laguntzailea",
       "title": "MycoBot",
       "subtitle": "Notariotzetarako IA laguntzailea",

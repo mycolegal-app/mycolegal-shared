@@ -5,6 +5,17 @@
 
 ---
 
+## 3.2.100 — MycoBot: temas en el selector de fuentes (#1131) (2026-12-04)
+
+Type: **revision**
+
+- `FuentesModal`: sección «Temas» (Aranceles, Fiscalidad, Protocolo electrónico) encima de las fuentes, con su
+  número de documentos (lo trae `{fuentesUrl}` en `temas`). Los temas son ortogonales a las clases: marcar uno hace
+  que MycoBot busque en todo lo de ese tema, sea de la clase que sea, cruzado con clases y fuentes.
+- `lib/biblioteca-temas`: cookie compartida `mc_biblioteca_temas` (`null` = sin tema).
+- `MycoBotRail`: envía `temas` con cada pregunta y lo muestra en la leyenda de fuentes.
+- i18n: `ui.fuentes.temasTitulo/temasHelp`, `ui.mycobot.temas.*`, `ui.mycobot.temasBadge`.
+
 ## 3.2.99 — MycoBot: adjuntos de la conversación a prueba de respuestas raras (2026-12-04)
 
 Type: **revision**

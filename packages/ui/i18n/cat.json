@@ -1056,6 +1056,8 @@
       "trashOptionDeleteDesc": "Esborra l'usuari i tots els seus accessos de l'organització. Acció irreversible."
     },
     "fuentes": {
+      "temasTitulo": "Temes",
+      "temasHelp": "El que tracta el document, sigui de la classe que sigui. Si en marques un, MycoBot cerca només en el d'aquest tema (i en les classes i fonts marcades a sota).",
       "title": "Fonts del corpus",
       "help": "Activa o desactiva les fonts i classes que MycoBot i la Biblioteca tenen en compte.",
       "loading": "Carregant fonts…",
@@ -1089,6 +1091,8 @@
       "error": "No s'ha pogut transcriure. Torna-ho a provar."
     },
     "mycobot": {
+      "temasBadge": "Tema: {temas}",
+      "temas": {"aranceles": "Aranzels", "fiscalidad": "Fiscalitat", "protocolo-electronico": "Protocol electrònic"},
       "railAria": "Obrir MycoBot — assistent de resolucions",
       "title": "MycoBot",
       "subtitle": "Assistenta IA per a notaries",

@@ -47,6 +47,7 @@ import { readClasesSel, writeClasesSel, CLASES_CHANGED_EVENT } from "../../lib/b
 import { BotonDictado } from "./boton-dictado";
 import { BotonEscuchar } from "./boton-escuchar";
 import { readFuentesSel } from "../../lib/biblioteca-fuentes";
+import { readTemasSel, TEMAS_CHANGED_EVENT } from "../../lib/biblioteca-temas";
 import { FuentesModal } from "./fuentes-modal";
 import { leerStreamingMycobot, guardarStreamingMycobot } from "../../lib/mycobot-streaming";
 // Color + icono por CLASE (badge de tipo de las citas, #548): espejo de la leyenda
@@ -646,6 +647,14 @@ export function MycoBotRail({
   // compartida con la página de Biblioteca y entre apps.
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [clasesSel, setClasesSel] = useState<string[] | null>(null);
+  // #1131 — temas marcados (se ven en la leyenda de fuentes).
+  const [temasSel, setTemasSel] = useState<string[] | null>(null);
+  useEffect(() => {
+    const sync = () => setTemasSel(readTemasSel());
+    sync();
+    window.addEventListener(TEMAS_CHANGED_EVENT, sync);
+    return () => window.removeEventListener(TEMAS_CHANGED_EVENT, sync);
+  }, []);
   const [wallet, setWallet] = useState<{ total: number; blocked: boolean; nextCreditProgress: number } | null>(
     null,
   );
@@ -1104,6 +1113,8 @@ export function MycoBotRail({
             clases: readClasesSel() ?? undefined,
             // Scope por FUENTE (el otro nivel del modal de Fuentes). AND con clases.
             fuentes: readFuentesSel() ?? undefined,
+            // #1131 — temas (Aranceles, Fiscalidad…): OR entre ellos, AND con clases y fuentes.
+            temas: readTemasSel() ?? undefined,
             // F3 — skill activa: su instrucción se inyecta como contexto en el server.
             skillId: activeSkillId ?? undefined,
             // F6 de categorías de modelo: nivel elegido (normal / razonamiento / profundo).
@@ -2141,6 +2152,14 @@ export function MycoBotRail({
                   clases: String(nClasesConsideradas),
                   docs: nDocsConsiderados.toLocaleString(),
                 })}
+                {temasSel?.length ? (
+                  <span className="font-semibold">
+                    {" · "}
+                    {t("ui.mycobot.temasBadge", {
+                      temas: temasSel.map((x) => t(`ui.mycobot.temas.${x}`) || x).join(", "),
+                    })}
+                  </span>
+                ) : null}
               </span>
               <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-cyan-600" />
             </button>
