@@ -1,5 +1,8 @@
 # PLAN TÉCNICO — Patrón común de catálogos: publicación, override y Tienda
 
+> **3-dic-2026 (Carles): plan ⏸ aparcado entero (F0–F6).** Sigue siendo la dirección buena, pero no
+> hay demanda ahora; cada catálogo sigue con su mecanismo (los árboles de Consultor, con sus copias por notaría).
+>
 > Estado: **propuesta, sin implementar** (revisado 3-dic-2026: F0–F6 sin empezar; `distributeTree` sigue vivo en Consultor y no hay `catalogos/` en `sharedlib`) · Fecha: 1-oct-2026 · Repo dueño: `mycolegal-shared`
 >
 > Pieza compartida para un patrón que la flota ha reimplementado **cuatro veces** de formas distintas:
@@ -179,7 +182,7 @@ Dos exigencias que gobiernan el diseño:
 
 ## 6. Fases y tareas
 
-### F0 · Inventario y contrato (2 j)
+### F0 · Inventario y contrato (2 j) ⏸
 
 - [ ] **F0.1** Inventario de los cuatro mecanismos actuales y de qué se queda cada uno: Tienda de árboles (copias),
       corpus `_system`/`GLOBAL:BIBLIOTECA` (una copia, escrita por ingesta), filas global+override de requisitos
@@ -190,7 +193,7 @@ Dos exigencias que gobiernan el diseño:
 - [ ] **F0.3** Decidir si el gancho de derecho de uso es sincrónico (`can(orgId, kind, key)`) o un filtro de lista.
       Recomendación: los dos, porque la resolución de un INCLUDE necesita el puntual y la Tienda necesita el de lista.
 
-### F1 · La pieza compartida (5–6 j)
+### F1 · La pieza compartida (5–6 j) ⏸
 
 - [ ] **F1.1** Paquete o subpath en `sharedlib`: `catalogos/` con los estados de §3, las transiciones y sus guardas.
 - [ ] **F1.2** `efectivo(org, clave)` y `listarEfectivo(org)` genéricos sobre el adaptador, con caché por
@@ -205,7 +208,7 @@ Dos exigencias que gobiernan el diseño:
       (sintaxis correcta, referencias resueltas).
 - [ ] **F1.7** Tests de la máquina de estados con un adaptador de juguete, incluidas las transiciones prohibidas.
 
-### F2 · Admin: «Publicaciones de clientes» (3–4 j)
+### F2 · Admin: «Publicaciones de clientes» (3–4 j) ⏸
 
 - [ ] **F2.1** Bandeja en Admin con las solicitudes de todos los catálogos: quién, qué, propósito, diagnóstico de
       `validate()`, previsualización del contenido y acciones **aprobar / rechazar con motivo**.
@@ -216,7 +219,7 @@ Dos exigencias que gobiernan el diseño:
       `canEditTrees` mientras el «modo consulta» de #484 siga siendo una prestación.
 - [ ] **F2.5** Avisos a Superadmins cuando entra una solicitud (el canal de Avisos ya existe).
 
-### F3 · Import/export de cualquier catálogo (4 j)
+### F3 · Import/export de cualquier catálogo (4 j) ⏸
 
 - [ ] **F3.1** Serializador y deserializador del sobre de §5.2, con validación de `version_sobre`.
 - [ ] **F3.2** `exportarCatalogo(kind, {soloGlobal|conTienda})` y `importarCatalogo(sobre, {merge|mirror, dryRun})`,
@@ -228,7 +231,7 @@ Dos exigencias que gobiernan el diseño:
 - [ ] **F3.5** Comprobación de integridad post-import: ninguna copia queda con `sourceId` apuntando a un maestro que ya
       no existe. Si alguna lo hace, el import se rechaza antes de escribir.
 
-### F4 · Consultor, primer consumidor: recogida de las copias (5–7 j)
+### F4 · Consultor, primer consumidor: recogida de las copias (5–7 j) ⏸
 
 La parte delicada del plan. Aquí no se añade una funcionalidad: se desmonta una que está viva y en uso.
 
@@ -250,14 +253,14 @@ La parte delicada del plan. Aquí no se añade una funcionalidad: se desmonta un
 - [ ] **F4.7** Verificar en PROD con `runsql` que el recuento de nodos cae de 37.121 a ~1.000 y que los 544 recorridos
       siguen resolviendo. **Antes**, backup de Cloud SQL.
 
-### F5 · DocFilling, segundo consumidor (ver su propio plan)
+### F5 · DocFilling, segundo consumidor (ver su propio plan) ⏸
 
 - [ ] **F5.1** Adaptador de esquemas y párrafos (fichero + `sha256` + `esquemaCampos`). El detalle, los packs y el
       derecho de uso están en `mycolegal-docfilling/PLAN_TECNICO_DOCFILLING_CORE.md` §F10, que es quien consume esto.
 - [ ] **F5.2** Comprobar que el gancho de derecho de uso de F0.3 cubre el caso duro: un `INCLUDE` no puede resolver un
       elemento al que la org no tiene derecho.
 
-### F6 · Requisitos y Datos globales (3 j)
+### F6 · Requisitos y Datos globales (3 j) ⏸
 
 - [ ] **F6.1** Requisitos: adaptador de **sólo lectura** para export (C7), y los overrides por org pasan a usar las
       transiciones del patrón sin cambiar su forma de datos (`origen GLOBAL|LOCAL` ya es la resolución en lectura: es,
