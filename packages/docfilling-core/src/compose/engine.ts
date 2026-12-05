@@ -29,6 +29,7 @@ import {
   valoresDeSchema,
 } from "../syntax/schema-meta";
 import { memoPorTexto, copiaObjeto, copiaSet } from "./memo-texto";
+import { textoPropio } from "./texto-propio";
 
 export type FieldValues = Record<string, unknown>;
 
@@ -817,6 +818,8 @@ const ESTRUCTURAS_MAX = 50_000;
 function estructuraDeCondicion(expr: string): NodoCondicion {
   const hecha = ESTRUCTURAS.get(expr);
   if (hecha) return hecha;
+  // La expresión es un trozo de la plantilla: guardarla tal cual (clave y átomos) retendría la plantilla entera.
+  expr = textoPropio(expr);
   const e = expr.trim();
   let n: NodoCondicion;
   if (!e) n = { t: "vacia" };
@@ -1235,13 +1238,24 @@ export function resolverCondicionales(
 const SET_PATRON = /\{\{\s*SET\s+([\wÀ-ɏ]+)\s*=\s*(?:"([^"]*)"|([^}]+?))\s*\}\}/gi;
 
 /** El texto sin comentarios ni directivas (un `// {{SET …}}` no asigna), con sus IF emparejados; uno por texto. */
-const ASIGNACIONES = new Map<string, CondicionalesPreparadas>();
+// 4-dic-2026 (memoria, Rendimiento): con tope en BYTES además de en número. Cada entrada retiene el texto (la clave) y su
+// versión sin directivas: con esquemas expandidos de 7-13 MB, ocho entradas pasaban de 100 MB sin que nada las contara.
+const ASIGNACIONES = new Map<string, { r: CondicionalesPreparadas; bytes: number }>();
+export const ASIGNACIONES_MAX_BYTES = 48 * 1024 * 1024;
+let asignacionesBytes = 0;
 function preparacionDeAsignaciones(texto: string): CondicionalesPreparadas {
   const hecha = ASIGNACIONES.get(texto);
-  if (hecha) return hecha;
+  if (hecha) return hecha.r;
   const r = prepararCondicionales(stripDirectives(texto));
-  if (ASIGNACIONES.size >= 8) ASIGNACIONES.delete(ASIGNACIONES.keys().next().value!);
-  ASIGNACIONES.set(texto, r);
+  // La clave y el texto preparado, a 2 bytes por carácter (por lo alto).
+  const bytes = (texto.length + r.texto.length) * 2;
+  while (ASIGNACIONES.size && (ASIGNACIONES.size >= 8 || asignacionesBytes + bytes > ASIGNACIONES_MAX_BYTES)) {
+    const [viejo, v] = ASIGNACIONES.entries().next().value!;
+    ASIGNACIONES.delete(viejo);
+    asignacionesBytes -= v.bytes;
+  }
+  ASIGNACIONES.set(texto, { r, bytes });
+  asignacionesBytes += bytes;
   return r;
 }
 
