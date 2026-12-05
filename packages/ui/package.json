@@ -1,6 +1,6 @@
 {
   "name": "@mycolegal-app/ui",
-  "version": "3.2.100",
+  "version": "3.2.101",
   "type": "module",
   "sideEffects": [
     "**/*.css"
