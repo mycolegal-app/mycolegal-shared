@@ -17,6 +17,7 @@ import { clearMeCache } from "./app-shell";
 import { NavLink as Link } from "../shared/nav-link";
 import { NotificationsBell } from "../shared/notifications-bell";
 import { UserAccountDialog } from "../shared/user-account-dialog";
+import { useAvisoLegal } from "../../lib/legal-novedades";
 import { MyAppsSection } from "./my-apps-section";
 import { COMPANY_LOGO_DATA_URI } from "./company-logo";
 import type { AppInfo } from "./app-info";
@@ -217,6 +218,8 @@ export function AppSidebar({
   const { collapsed, toggle } = useSidebarCollapse();
 
   const [accountOpen, setAccountOpen] = useState(false);
+  // 5-dic-2026 — punto ámbar en el avatar si hay documentos legales pendientes o novedades sin ver.
+  const avisoLegal = useAvisoLegal();
   const nav = useNavPager(pathname);
   // Local copy lets profile saves update the badge without forcing a layout
   // remount.
@@ -501,9 +504,10 @@ export function AppSidebar({
               onClick={() => setAccountOpen(true)}
               title={`${displayName} · ${t("ui.sidebar.openAccount")}`}
               aria-label={t("ui.sidebar.openAccount")}
-              className="flex h-6 w-6 items-center justify-center rounded-md text-gray-400 transition-colors hover:bg-white/5 hover:text-white focus:outline-none focus:ring-2 focus:ring-cyan-400/50"
+              className="relative flex h-6 w-6 items-center justify-center rounded-md text-gray-400 transition-colors hover:bg-white/5 hover:text-white focus:outline-none focus:ring-2 focus:ring-cyan-400/50"
             >
               <User className="h-4 w-4" />
+              {avisoLegal && <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-amber-500" />}
             </button>
             <NotificationsBell
               currentAppSlug={appSlug}
@@ -543,8 +547,9 @@ export function AppSidebar({
               aria-label={t("ui.sidebar.openAccount")}
               className="flex w-full min-w-0 items-center gap-3 rounded-lg p-1 text-left transition-colors hover:bg-white/5 focus:outline-none focus:ring-2 focus:ring-cyan-400/50"
             >
-              <div className="flex h-6 w-6 shrink-0 items-center justify-center text-gray-400">
+              <div className="relative flex h-6 w-6 shrink-0 items-center justify-center text-gray-400">
                 <User className="h-4 w-4" />
+                {avisoLegal && <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-amber-500" />}
               </div>
               <div className="min-w-0 flex-1">
                 <p

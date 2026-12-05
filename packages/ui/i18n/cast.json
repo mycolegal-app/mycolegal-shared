@@ -218,7 +218,12 @@
         "mioAyuda": "Cada documento en la versión exacta que aceptaste, con la fecha y la hora.",
         "vacio": "No hay aceptaciones registradas.",
         "errorCarga": "No se han podido cargar los documentos legales.",
-        "errorTexto": "No se ha podido cargar el texto."
+        "errorTexto": "No se ha podido cargar el texto.",
+        "nuevo": "Nuevo",
+        "novedadesTitulo": "Novedades",
+        "novedadesAyuda": "Versiones publicadas en los últimos 30 días.",
+        "enVigorDesde": "En vigor desde el {fecha}",
+        "hayNovedad": "Hay novedades"
       }
     },
     "emailConfig": {

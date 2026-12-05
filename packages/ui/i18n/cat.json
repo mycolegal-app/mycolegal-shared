@@ -218,7 +218,12 @@
         "mioAyuda": "Cada document en la versió exacta que vas acceptar, amb la data i l'hora.",
         "vacio": "No hi ha acceptacions registrades.",
         "errorCarga": "No s'han pogut carregar els documents legals.",
-        "errorTexto": "No s'ha pogut carregar el text."
+        "errorTexto": "No s'ha pogut carregar el text.",
+        "nuevo": "Nou",
+        "novedadesTitulo": "Novetats",
+        "novedadesAyuda": "Versions publicades en els darrers 30 dies.",
+        "enVigorDesde": "En vigor des del {fecha}",
+        "hayNovedad": "Hi ha novetats"
       }
     },
     "emailConfig": {

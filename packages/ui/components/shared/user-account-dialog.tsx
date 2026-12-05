@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { NavLink as Link } from "./nav-link";
 import { Loader2, Save, KeyRound, User as UserIcon, Inbox, ExternalLink, ScrollText } from "lucide-react";
 import { LegalDocsTab } from "./legal-docs-tab";
+import { useAvisoLegal } from "../../lib/legal-novedades";
 import { PasswordInput } from "./password-input";
 import { useI18n } from "../i18n/i18n-context";
 import { apiErrorMessage } from "../../lib/api-error";
@@ -114,6 +115,7 @@ export function UserAccountDialog({
   onProfileUpdated,
 }: UserAccountDialogProps) {
   const { t } = useI18n();
+  const avisoLegal = useAvisoLegal();
   const ep = {
     profile: endpoints?.profile ?? "/api/auth/me/profile",
     changePassword: endpoints?.changePassword ?? "/api/auth/change-password",
@@ -147,6 +149,7 @@ export function UserAccountDialog({
             </TabsTrigger>
             <TabsTrigger value="legal">
               <ScrollText className="mr-1.5 h-4 w-4" /> {t("ui.userAccount.tabLegal")}
+              {avisoLegal && <span className="ml-1.5 h-2 w-2 rounded-full bg-amber-500" aria-label={t("ui.userAccount.legal.hayNovedad")} />}
             </TabsTrigger>
           </TabsList>
 

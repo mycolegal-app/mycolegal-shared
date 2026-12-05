@@ -13,6 +13,7 @@ import { useEffect, useState } from "react";
 import { marked } from "marked";
 import { Loader2, FileText, ChevronDown, ChevronUp, Printer, AlertTriangle } from "lucide-react";
 import { useI18n } from "../i18n/i18n-context";
+import { MY_ACCEPTANCES_URL, marcarVistas, olvidarResumenLegal, type NovedadLegal } from "../../lib/legal-novedades";
 
 interface AcceptanceRow {
   id: string;
@@ -30,6 +31,7 @@ interface AcceptanceRow {
 
 interface MyAcceptances {
   esNotaria: boolean;
+  novedades?: NovedadLegal[];
   puedeAceptar: boolean;
   mine: AcceptanceRow[];
   org: AcceptanceRow[];
@@ -79,7 +81,12 @@ function DocText({ documentId }: { documentId: string }) {
   );
 }
 
-function Fila({ a, conQuien }: { a: AcceptanceRow; conQuien?: boolean }) {
+function Nuevo() {
+  const { t } = useI18n();
+  return <span className="ml-1.5 inline-flex items-center rounded-full bg-cyan-100 px-1.5 py-0.5 align-middle text-[10px] font-semibold uppercase tracking-wide text-cyan-800">{t("ui.userAccount.legal.nuevo")}</span>;
+}
+
+function Fila({ a, conQuien, nuevo }: { a: AcceptanceRow; conQuien?: boolean; nuevo?: boolean }) {
   const { t } = useI18n();
   const [abierto, setAbierto] = useState(false);
   const contexto = t(`ui.userAccount.legal.contexto.${a.context}`);
@@ -90,6 +97,7 @@ function Fila({ a, conQuien }: { a: AcceptanceRow; conQuien?: boolean }) {
           <p className="text-sm font-medium text-gray-900">
             {a.title} <span className="font-normal text-gray-500">· {t("ui.userAccount.legal.version", { v: a.version })}</span>
             {a.appSlug && <span className="font-normal text-gray-500"> · {a.appSlug}</span>}
+            {nuevo && <Nuevo />}
           </p>
           <p className="mt-0.5 text-xs text-gray-500">
             {when(a.acceptedAt)} · {LANG_LABEL[a.language] ?? a.language} · {contexto.startsWith("ui.") ? a.context : contexto}
@@ -114,7 +122,32 @@ function Fila({ a, conQuien }: { a: AcceptanceRow; conQuien?: boolean }) {
   );
 }
 
-function Seccion({ titulo, ayuda, filas, vacio, conQuien }: { titulo: string; ayuda?: string; filas: AcceptanceRow[]; vacio: string; conQuien?: boolean }) {
+function NovedadFila({ n }: { n: NovedadLegal }) {
+  const { t } = useI18n();
+  const [abierto, setAbierto] = useState(false);
+  return (
+    <li className="rounded-lg border border-cyan-100 bg-white px-3 py-2.5">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <p className="min-w-0 text-sm font-medium text-gray-900">
+          {n.title} <span className="font-normal text-gray-500">· {t("ui.userAccount.legal.version", { v: n.version })}</span>
+          {n.appSlug && <span className="font-normal text-gray-500"> · {n.appSlug}</span>}
+          <Nuevo />
+          <span className="block text-xs font-normal text-gray-500">
+            {t("ui.userAccount.legal.enVigorDesde", { fecha: new Date(n.effectiveFrom).toLocaleDateString("es-ES") })}
+          </span>
+        </p>
+        <button type="button" onClick={() => setAbierto((v) => !v)} className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-cyan-700 hover:underline">
+          <FileText className="h-3.5 w-3.5" />
+          {abierto ? t("ui.userAccount.legal.ocultarTexto") : t("ui.userAccount.legal.verTexto")}
+          {abierto ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+        </button>
+      </div>
+      {abierto && <DocText documentId={n.documentId} />}
+    </li>
+  );
+}
+
+function Seccion({ titulo, ayuda, filas, vacio, conQuien, esNuevo }: { titulo: string; ayuda?: string; filas: AcceptanceRow[]; vacio: string; conQuien?: boolean; esNuevo: (a: AcceptanceRow) => boolean }) {
   return (
     <section>
       <h3 className="text-sm font-semibold text-gray-900">{titulo}</h3>
@@ -123,25 +156,33 @@ function Seccion({ titulo, ayuda, filas, vacio, conQuien }: { titulo: string; ay
         <p className="mt-2 text-sm text-gray-500">{vacio}</p>
       ) : (
         <ul className="mt-2 space-y-2">
-          {filas.map((a) => <Fila key={a.id} a={a} conQuien={conQuien} />)}
+          {filas.map((a) => <Fila key={a.id} a={a} conQuien={conQuien} nuevo={esNuevo(a)} />)}
         </ul>
       )}
     </section>
   );
 }
 
-export function LegalDocsTab({ endpoint = "/api/legal/my-acceptances" }: { endpoint?: string }) {
+export function LegalDocsTab({ endpoint = MY_ACCEPTANCES_URL }: { endpoint?: string }) {
   const { t } = useI18n();
   const [data, setData] = useState<MyAcceptances | null | "error">(null);
   useEffect(() => {
     fetch(endpoint, { credentials: "include" })
       .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((d) => setData(d as MyAcceptances))
+      .then((d) => {
+        setData(d as MyAcceptances);
+        // Abrir la pestaña con las novedades delante = verlas: se apaga el punto del avatar (en todas las apps).
+        marcarVistas(((d as MyAcceptances).novedades ?? []).map((n) => n.documentId));
+      })
       .catch(() => setData("error"));
   }, [endpoint]);
 
   if (data === null) return <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin text-gray-400" /></div>;
   if (data === "error") return <p className="py-6 text-sm text-red-600">{t("ui.userAccount.legal.errorCarga")}</p>;
+
+  const novedades = data.novedades ?? [];
+  const claveNovedad = new Set(novedades.map((n) => `${n.kind}|${n.appSlug ?? ""}|${n.version}`));
+  const esNuevo = (a: AcceptanceRow) => claveNovedad.has(`${a.kind}|${a.appSlug ?? ""}|${a.version}`);
 
   const pendientes = [
     ...data.pending.map((p) => ({ key: `p-${p.documentId}`, title: p.title, version: p.version, nota: null as string | null })),
@@ -171,13 +212,26 @@ export function LegalDocsTab({ endpoint = "/api/legal/my-acceptances" }: { endpo
           {data.pending.length > 0 && (
             <button
               type="button"
-              onClick={() => window.location.reload()}
+              onClick={() => {
+                olvidarResumenLegal();
+                window.location.reload();
+              }}
               className="mt-2 rounded-md bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700"
             >
               {t("ui.userAccount.legal.revisarAceptar")}
             </button>
           )}
         </div>
+      )}
+
+      {novedades.length > 0 && (
+        <section className="rounded-lg border border-cyan-200 bg-cyan-50/60 p-3">
+          <h3 className="text-sm font-semibold text-cyan-900">{t("ui.userAccount.legal.novedadesTitulo")}</h3>
+          <p className="mt-0.5 text-xs text-cyan-800">{t("ui.userAccount.legal.novedadesAyuda")}</p>
+          <ul className="mt-2 space-y-2">
+            {novedades.map((n) => <NovedadFila key={n.documentId} n={n} />)}
+          </ul>
+        </section>
       )}
 
       {data.esNotaria && (
@@ -187,6 +241,7 @@ export function LegalDocsTab({ endpoint = "/api/legal/my-acceptances" }: { endpo
           filas={data.org}
           vacio={t("ui.userAccount.legal.vacio")}
           conQuien
+          esNuevo={esNuevo}
         />
       )}
 
@@ -195,6 +250,7 @@ export function LegalDocsTab({ endpoint = "/api/legal/my-acceptances" }: { endpo
         ayuda={t("ui.userAccount.legal.mioAyuda")}
         filas={data.mine}
         vacio={t("ui.userAccount.legal.vacio")}
+        esNuevo={esNuevo}
       />
     </div>
   );

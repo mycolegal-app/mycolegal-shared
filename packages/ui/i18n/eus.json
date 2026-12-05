@@ -217,7 +217,12 @@
         "mioAyuda": "Dokumentu bakoitza onartu zenuen bertsio zehatzean, data eta orduarekin.",
         "vacio": "Ez dago onarpenik erregistratuta.",
         "errorCarga": "Ezin izan dira lege-dokumentuak kargatu.",
-        "errorTexto": "Ezin izan da testua kargatu."
+        "errorTexto": "Ezin izan da testua kargatu.",
+        "nuevo": "Berria",
+        "novedadesTitulo": "Berritasunak",
+        "novedadesAyuda": "Azken 30 egunetan argitaratutako bertsioak.",
+        "enVigorDesde": "Indarrean: {fecha}",
+        "hayNovedad": "Berritasunak daude"
       }
     },
     "emailConfig": {
