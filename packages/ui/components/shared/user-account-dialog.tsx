@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { NavLink as Link } from "./nav-link";
-import { Loader2, Save, KeyRound, User as UserIcon, Inbox, ExternalLink } from "lucide-react";
+import { Loader2, Save, KeyRound, User as UserIcon, Inbox, ExternalLink, ScrollText } from "lucide-react";
+import { LegalDocsTab } from "./legal-docs-tab";
 import { PasswordInput } from "./password-input";
 import { useI18n } from "../i18n/i18n-context";
 import { apiErrorMessage } from "../../lib/api-error";
@@ -134,7 +135,7 @@ export function UserAccountDialog({
         </DialogHeader>
 
         <Tabs defaultValue="profile" className="mt-2 flex min-h-0 flex-1 flex-col">
-          <TabsList className="grid w-full shrink-0 grid-cols-3">
+          <TabsList className="grid w-full shrink-0 grid-cols-4">
             <TabsTrigger value="profile">
               <UserIcon className="mr-1.5 h-4 w-4" /> {t("ui.userAccount.tabProfile")}
             </TabsTrigger>
@@ -143,6 +144,9 @@ export function UserAccountDialog({
             </TabsTrigger>
             <TabsTrigger value="incidents">
               <Inbox className="mr-1.5 h-4 w-4" /> {t("ui.userAccount.tabIncidents")}
+            </TabsTrigger>
+            <TabsTrigger value="legal">
+              <ScrollText className="mr-1.5 h-4 w-4" /> {t("ui.userAccount.tabLegal")}
             </TabsTrigger>
           </TabsList>
 
@@ -164,6 +168,10 @@ export function UserAccountDialog({
               orgAppIncidentsEndpoint={ep.orgAppIncidents}
               onClose={() => onOpenChange(false)}
             />
+          </TabsContent>
+
+          <TabsContent value="legal" className="mt-4 min-h-0 flex-1 overflow-y-auto pr-1">
+            <LegalDocsTab />
           </TabsContent>
         </Tabs>
       </DialogContent>

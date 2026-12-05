@@ -192,7 +192,34 @@
       "sectionOthers": "Abiertas por otros en esta aplicación (incidencias y propuestas de mejora)",
       "emptyMine": "No has abierto incidencias en esta aplicación.",
       "emptyOthers": "No hay incidencias de otros usuarios en esta aplicación.",
-      "linkAllIncidents": "Ver todas mis incidencias"
+      "linkAllIncidents": "Ver todas mis incidencias",
+      "tabLegal": "Documentos legales",
+      "legal": {
+        "version": "versión {v}",
+        "huella": "Huella",
+        "huellaAyuda": "Huella SHA-256 del texto exacto aceptado",
+        "verTexto": "Ver texto",
+        "ocultarTexto": "Ocultar texto",
+        "imprimir": "Imprimir o guardar en PDF",
+        "aceptadoPor": "aceptado por {nombre}",
+        "contexto": {
+          "registration": "en el alta",
+          "app_contract": "al contratar la aplicación",
+          "reacceptance": "al publicarse una versión nueva",
+          "telegram_link": "al vincular Telegram"
+        },
+        "pendientesTitulo": "Versiones pendientes de aceptar",
+        "pendienteAdmin": "Las acepta el administrador de la notaría. Si no lo hace antes del {fecha}, se bloqueará el acceso.",
+        "revisarAceptar": "Revisar y aceptar",
+        "orgTitulo": "Lo que obliga a la notaría",
+        "orgAyuda": "Condiciones generales, encargo del tratamiento (DPA) y condiciones de cada aplicación contratada. Las acepta el administrador en nombre de la notaría.",
+        "orgAyudaAdmin": "Condiciones generales, encargo del tratamiento (DPA) y condiciones de cada aplicación contratada. Las aceptas tú, como administrador, en nombre de la notaría.",
+        "mioTitulo": "Lo que he aceptado yo",
+        "mioAyuda": "Cada documento en la versión exacta que aceptaste, con la fecha y la hora.",
+        "vacio": "No hay aceptaciones registradas.",
+        "errorCarga": "No se han podido cargar los documentos legales.",
+        "errorTexto": "No se ha podido cargar el texto."
+      }
     },
     "emailConfig": {
       "loading": "Cargando...",
@@ -1092,7 +1119,11 @@
     },
     "mycobot": {
       "temasBadge": "Tema: {temas}",
-      "temas": {"aranceles": "Aranceles", "fiscalidad": "Fiscalidad", "protocolo-electronico": "Protocolo electrónico"},
+      "temas": {
+        "aranceles": "Aranceles",
+        "fiscalidad": "Fiscalidad",
+        "protocolo-electronico": "Protocolo electrónico"
+      },
       "railAria": "Abrir MycoBot — asistente de resoluciones",
       "title": "MycoBot",
       "subtitle": "Asistenta IA para notarías",

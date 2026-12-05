@@ -191,7 +191,34 @@
       "sectionOthers": "Besteek irekitakoak aplikazio honetan (gorabeherak eta hobekuntza-proposamenak)",
       "emptyMine": "Aplikazio honetan ez duzu gertakaririk ireki.",
       "emptyOthers": "Aplikazio honetan ez dago beste erabiltzaileen gertakaririk.",
-      "linkAllIncidents": "Ikusi nire gertakari guztiak"
+      "linkAllIncidents": "Ikusi nire gertakari guztiak",
+      "tabLegal": "Lege-dokumentuak",
+      "legal": {
+        "version": "{v} bertsioa",
+        "huella": "Aztarna",
+        "huellaAyuda": "Onartutako testu zehatzaren SHA-256 aztarna",
+        "verTexto": "Ikusi testua",
+        "ocultarTexto": "Ezkutatu testua",
+        "imprimir": "Inprimatu edo gorde PDF gisa",
+        "aceptadoPor": "onartzailea: {nombre}",
+        "contexto": {
+          "registration": "altan",
+          "app_contract": "aplikazioa kontratatzean",
+          "reacceptance": "bertsio berria argitaratzean",
+          "telegram_link": "Telegram lotzean"
+        },
+        "pendientesTitulo": "Onartzeko dauden bertsioak",
+        "pendienteAdmin": "Notariotzako administratzaileak onartzen ditu. {fecha} baino lehen egiten ez badu, sarbidea blokeatuko da.",
+        "revisarAceptar": "Berrikusi eta onartu",
+        "orgTitulo": "Notariotza behartzen duena",
+        "orgAyuda": "Baldintza orokorrak, tratamendu-eragilearen eranskina (DPA) eta kontratatutako aplikazio bakoitzaren baldintzak. Administratzaileak onartzen ditu notariotzaren izenean.",
+        "orgAyudaAdmin": "Baldintza orokorrak, tratamendu-eragilearen eranskina (DPA) eta kontratatutako aplikazio bakoitzaren baldintzak. Zuk onartzen dituzu, administratzaile gisa, notariotzaren izenean.",
+        "mioTitulo": "Nik onartu dudana",
+        "mioAyuda": "Dokumentu bakoitza onartu zenuen bertsio zehatzean, data eta orduarekin.",
+        "vacio": "Ez dago onarpenik erregistratuta.",
+        "errorCarga": "Ezin izan dira lege-dokumentuak kargatu.",
+        "errorTexto": "Ezin izan da testua kargatu."
+      }
     },
     "emailConfig": {
       "loading": "Kargatzen...",
@@ -1091,7 +1118,11 @@
     },
     "mycobot": {
       "temasBadge": "Gaia: {temas}",
-      "temas": {"aranceles": "Arantzelak", "fiscalidad": "Fiskalitatea", "protocolo-electronico": "Protokolo elektronikoa"},
+      "temas": {
+        "aranceles": "Arantzelak",
+        "fiscalidad": "Fiskalitatea",
+        "protocolo-electronico": "Protokolo elektronikoa"
+      },
       "railAria": "Ireki MycoBot — ebazpenen laguntzailea",
       "title": "MycoBot",
       "subtitle": "Notariotzetarako IA laguntzailea",
