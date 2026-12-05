@@ -1,5 +1,12 @@
 # @mycolegal-app/docfilling-core
 
+## 0.1.65 — 4-dic-2026
+
+Memoria, sin cambios en lo que se devuelve (investigación con Rendimiento del heap de Redactor):
+- `ESTRUCTURAS` (la estructura de cada condición, hasta 50.000) guarda copias planas de la expresión y sus átomos (`textoPropio`, `compose/texto-propio.ts`). Eran trozos de la plantilla («sliced strings» de V8): cada plantilla que aportaba una condición nueva quedaba retenida entera, 7-14 MB con un esquema expandido.
+- `ASIGNACIONES` (el texto preparado para `asignacionesEnOrden`, 8 entradas) se limita también por bytes, 48 MB: cada entrada guarda el texto y su versión sin directivas, y ocho esquemas expandidos pasaban de 100 MB sin que nada los contara.
+- `tests` de retención con gc a mano: `NODE_OPTIONS=--expose-gc npx vitest run texto-propio`.
+
 ## 0.1.63 — 26-nov-2026
 
 - **`:HUMAN_INPUT(desc|op1,op2)`**: como `:INPUT(…)`, pero el dato lo da SIEMPRE una persona (encargo de Carles vía Redactor). `{{DECLARE X:HUMAN_INPUT(…):[ayuda]}}` no imprime nada, igual que `DECLARE X:INPUT`, y `{{X:HUMAN_INPUT(…)}}` en el texto se imprime como un INPUT. En el esquema, `quien = 'persona'` y `soloPersona: true` (manda aunque la primera aparición del campo sea una referencia); la IA no la contesta, no la propone ni la lee de los documentos: lo aplica quien consume el esquema. El parser lo lee como `:INPUT(` y marca `ParsedField.soloPersona`, así que el validador (E050, divergencias, auditoría de condiciones), la cobertura y el compositor lo tratan como un INPUT. Caso: `ACCION_REGISTRO` («Acción en el Registro», `VAR_EXP_C_DIRECTOR`), que MycoBot contestaba «No desea» al leer un encargo de Notaría. `tests/human-input.test.ts`.
