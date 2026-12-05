@@ -17,7 +17,7 @@ import { clearMeCache } from "./app-shell";
 import { NavLink as Link } from "../shared/nav-link";
 import { NotificationsBell } from "../shared/notifications-bell";
 import { UserAccountDialog } from "../shared/user-account-dialog";
-import { useAvisoLegal } from "../../lib/legal-novedades";
+import { useAvisoLegal, abreMiCuentaLegal, limpiarParamMiCuenta } from "../../lib/legal-novedades";
 import { MyAppsSection } from "./my-apps-section";
 import { COMPANY_LOGO_DATA_URI } from "./company-logo";
 import type { AppInfo } from "./app-info";
@@ -220,6 +220,28 @@ export function AppSidebar({
   const [accountOpen, setAccountOpen] = useState(false);
   // 5-dic-2026 — punto ámbar en el avatar si hay documentos legales pendientes o novedades sin ver.
   const avisoLegal = useAvisoLegal();
+  const [accountTab, setAccountTab] = useState<"legal" | undefined>(undefined);
+  // El aviso de versión nueva (campana) enlaza a `/?mi-cuenta=legal`: al llegar de otra app se abre Mi cuenta en
+  // «Documentos legales»; dentro de la misma app lo intercepta `navegarInterno`, porque router.push no recarga.
+  useEffect(() => {
+    if (abreMiCuentaLegal(window.location.href)) {
+      setAccountTab("legal");
+      setAccountOpen(true);
+      limpiarParamMiCuenta();
+    }
+  }, []);
+  const navegarInterno = (link: string) => {
+    if (abreMiCuentaLegal(link)) {
+      setAccountTab("legal");
+      setAccountOpen(true);
+      return;
+    }
+    router.push(link);
+  };
+  const abrirCuenta = (open: boolean) => {
+    setAccountOpen(open);
+    if (!open) setAccountTab(undefined);
+  };
   const nav = useNavPager(pathname);
   // Local copy lets profile saves update the badge without forcing a layout
   // remount.
@@ -511,7 +533,7 @@ export function AppSidebar({
             </button>
             <NotificationsBell
               currentAppSlug={appSlug}
-              onNavigateInternal={(link) => router.push(link)}
+              onNavigateInternal={navegarInterno}
               verticalAlign="bottom"
               align="right"
             />
@@ -531,7 +553,8 @@ export function AppSidebar({
             </button>
             <UserAccountDialog
               open={accountOpen}
-              onOpenChange={setAccountOpen}
+              onOpenChange={abrirCuenta}
+              initialTab={accountTab}
               appSlug={appSlug}
               onProfileUpdated={(p: { displayName: string }) =>
                 setDisplayName(p.displayName)
@@ -570,7 +593,7 @@ export function AppSidebar({
             <div className="flex items-center justify-center gap-1">
               <NotificationsBell
                 currentAppSlug={appSlug}
-                onNavigateInternal={(link) => router.push(link)}
+                onNavigateInternal={navegarInterno}
                 verticalAlign="bottom"
                 align="left"
               />
@@ -578,7 +601,8 @@ export function AppSidebar({
             </div>
             <UserAccountDialog
               open={accountOpen}
-              onOpenChange={setAccountOpen}
+              onOpenChange={abrirCuenta}
+              initialTab={accountTab}
               appSlug={appSlug}
               onProfileUpdated={(p: { displayName: string }) =>
                 setDisplayName(p.displayName)

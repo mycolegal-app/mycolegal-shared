@@ -97,3 +97,23 @@ export function useAvisoLegal(): boolean {
 export function olvidarResumenLegal(): void {
   olvidarCacheDeSesion(MY_ACCEPTANCES_URL);
 }
+
+/** ¿Este enlace pide abrir Mi cuenta › Documentos legales? (`?mi-cuenta=legal`, relativo o absoluto). */
+export function abreMiCuentaLegal(link: string): boolean {
+  try {
+    return new URL(link, "http://x").searchParams.get("mi-cuenta") === "legal";
+  } catch {
+    return false;
+  }
+}
+
+/** Quita `mi-cuenta` de la barra de direcciones tras abrir el modal (que recargar no lo vuelva a abrir). */
+export function limpiarParamMiCuenta(): void {
+  try {
+    const u = new URL(window.location.href);
+    u.searchParams.delete("mi-cuenta");
+    window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
+  } catch {
+    /* sin window */
+  }
+}

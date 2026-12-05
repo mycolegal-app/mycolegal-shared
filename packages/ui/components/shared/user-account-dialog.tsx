@@ -70,6 +70,8 @@ interface UserAccountDialogProps {
    * can refresh the displayName badge without a full reload.
    */
   onProfileUpdated?: (profile: ProfileShape) => void;
+  /** Pestaña con la que se abre (p. ej. "legal" desde el aviso de una versión nueva). */
+  initialTab?: "profile" | "password" | "incidents" | "legal";
 }
 
 const LANGUAGE_OPTIONS = [
@@ -113,6 +115,7 @@ export function UserAccountDialog({
   appSlug,
   endpoints,
   onProfileUpdated,
+  initialTab,
 }: UserAccountDialogProps) {
   const { t } = useI18n();
   const avisoLegal = useAvisoLegal();
@@ -136,7 +139,7 @@ export function UserAccountDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <Tabs defaultValue="profile" className="mt-2 flex min-h-0 flex-1 flex-col">
+        <Tabs defaultValue={initialTab ?? "profile"} className="mt-2 flex min-h-0 flex-1 flex-col">
           <TabsList className="grid w-full shrink-0 grid-cols-4">
             <TabsTrigger value="profile">
               <UserIcon className="mr-1.5 h-4 w-4" /> {t("ui.userAccount.tabProfile")}
