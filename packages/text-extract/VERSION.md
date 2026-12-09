@@ -1,5 +1,28 @@
 # @mycolegal-app/text-extract — Changelog
 
+## 0.3.0 — Lo escaneado dentro de un documento con texto también se lee (opción `ocrParcial`) (2026-12-09)
+
+Type: **minor**
+
+PROD, Revisor de Consultor (María Lara, 9-dic-2026). Hasta ahora sólo iba al OCR un documento SIN nada de texto:
+- #61: la copia simple de un acta de transparencia con la FEIN unida como documento digitalizado (págs. 10 a 63)
+  llegaba con el texto de las 9 primeras páginas; el Revisor decía que no constaban las condiciones de la FEIN.
+- #60: un borrador de hipoteca con el certificado de la junta pegado como imagen; el Revisor pedía la mención del
+  carácter esencial de los activos que el certificado ya cubría.
+
+Con `ocrParcial: true` (opt-in, cuesta llamadas al OCR):
+- **PDF**: se mira página a página. Es escaneada la que no tiene texto, o la que tiene menos de 250 caracteres
+  (el pie «Copia simple… Hoja 12 de 63») y una imagen pintada. Se mandan al OCR sólo esas páginas, por tramos
+  seguidos de hasta 25 (pdf-lib), como mucho 200 por documento; la transcripción ocupa su sitio, rotulada
+  «[Páginas 10 a 63: escaneadas, transcritas por OCR]». Si no se pueden separar (PDF cifrado, como muchas copias
+  firmadas), va el PDF entero al OCR.
+- **Word con texto**: también se leen sus imágenes de 40 KB o más (escaneos; logos y membretes no), al final y
+  rotuladas.
+- Aviso en `avisos`. `extractPdfText` devuelve además `paginas` y `escaneadas`; nuevo `pdfConPaginas`.
+- Sin la opción, el comportamiento es el de 0.2.6.
+
+Dependencia nueva: `pdf-lib`. Test: `npx tsx packages/text-extract/mixto.test.ts` (documentos inventados, OCR falso).
+
 ## 0.2.6 — Un Word sin extensión ya no va al OCR como PDF (2026-11-12)
 
 Type: **patch**

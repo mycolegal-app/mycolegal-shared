@@ -15,9 +15,9 @@ export { imagenesIncrustadas, type ImagenIncrustada } from './word-imagenes';
 export { extractXlsxText, extractXlsx, esXlsx, XLSX_MAX_CHARS } from './xlsx';
 export type { XlsxExtraccion, XlsxHoja } from './xlsx';
 
-import { extractText as extractPdfLayer } from './pdf';
+import { extractText as extractPdfLayer, pdfConPaginas } from './pdf';
 import { extractWordText, esWord } from './word';
-import { imagenesIncrustadas } from './word-imagenes';
+import { imagenesIncrustadas, MINIMO_BYTES_ESCANEO_CON_TEXTO } from './word-imagenes';
 import { extractXlsx, esXlsx } from './xlsx';
 import { ocrViaPlatform } from './ocr-client';
 
@@ -47,6 +47,13 @@ export interface ExtraerTextoOpts {
   fileName?: string | null;
   /** Config OCR para escaneos/imágenes. Sin ella no hay fallback OCR. */
   ocr?: OcrConfig;
+  /**
+   * 0.3.0 — OCR también de lo escaneado DENTRO de un documento con texto: las páginas escaneadas de un PDF que tiene
+   * capa de texto (la FEIN unida a una copia simple del acta de transparencia) y las imágenes grandes de un Word con
+   * texto (un certificado de la junta pegado como imagen). Sin esto, sólo va al OCR un documento sin nada de texto.
+   * Opt-in: cuesta llamadas al OCR, y lo enciende quien revisa documentos del cliente (Revisor), no las ingestas.
+   */
+  ocrParcial?: boolean;
 }
 
 const noEspacios = (s: string) => s.replace(/\s/g, '').length;
@@ -188,6 +195,13 @@ async function extraerTextoCrudo(bytes: Uint8Array, opts: ExtraerTextoOpts = {})
   //    certificaciones escaneadas y pegadas salía vacío (PROD, notaría Micó, nov-2026).
   if (esWord(mime, fileName)) {
     const texto = await extractWordText(bytes);
+    if (noEspacios(texto) > 0 && ocr && opts.ocrParcial) {
+      const extra = await ocrDeImagenesConTexto(bytes, ocr);
+      if (extra) {
+        const todo = `${texto}\n\n${extra}`;
+        return { texto: todo, chars: noEspacios(todo), metodo: 'word', avisos: ['Se han leído por OCR las imágenes incrustadas en el documento.'] };
+      }
+    }
     if (noEspacios(texto) > 0 || !ocr) return { texto, chars: noEspacios(texto), metodo: texto ? 'word' : 'empty' };
     const partes: string[] = [];
     const imagenes = imagenesIncrustadas(bytes);
@@ -203,7 +217,13 @@ async function extraerTextoCrudo(bytes: Uint8Array, opts: ExtraerTextoOpts = {})
   const esPdf = !contenedor && (!mime || /pdf/i.test(mime) || /\.pdf$/i.test(fileName));
   if (esPdf) {
     const r = await extractPdfLayer(bytes, mime);
-    if (!r.needsOcr) return { texto: r.texto, chars: r.chars, metodo: 'pdf-text-layer' };
+    if (!r.needsOcr) {
+      if (ocr && opts.ocrParcial && r.paginas && r.escaneadas?.length) {
+        const mixto = await completarPaginasEscaneadas(bytes, r.paginas, r.escaneadas, ocr);
+        if (mixto) return { texto: mixto.texto, chars: noEspacios(mixto.texto), metodo: 'pdf-text-layer', avisos: [mixto.aviso] };
+      }
+      return { texto: r.texto, chars: r.chars, metodo: 'pdf-text-layer' };
+    }
     if (ocr) {
       const t = await ocrTolerante({ platformUrl: ocr.platformUrl, serviceKey: ocr.serviceKey, bytes, mimeType: mime ?? 'application/pdf' });
       if (t) return { texto: t, chars: noEspacios(t), metodo: 'ocr' };
@@ -219,4 +239,79 @@ async function extraerTextoCrudo(bytes: Uint8Array, opts: ExtraerTextoOpts = {})
     if (t) return { texto: t, chars: noEspacios(t), metodo: 'ocr' };
   }
   return { texto: '', chars: 0, metodo: 'empty' };
+}
+
+/** Páginas escaneadas que se mandan al OCR como mucho, por documento (coste acotado). */
+export const MAX_PAGINAS_OCR_PARCIAL = 200;
+/** Páginas por llamada al OCR: un trozo así no pasa del tope de bytes de platform aunque cada hoja sea una foto. */
+const PAGINAS_POR_LLAMADA = 25;
+
+const rotulo = (desde: number, hasta: number) =>
+  desde === hasta ? `[Página ${desde + 1}: escaneada, transcrita por OCR]` : `[Páginas ${desde + 1} a ${hasta + 1}: escaneadas, transcritas por OCR]`;
+
+/** Tramos de páginas seguidas, partidos en trozos de como mucho `max`. */
+export function tramosDePaginas(indices: number[], max = PAGINAS_POR_LLAMADA): number[][] {
+  const tramos: number[][] = [];
+  for (const i of [...indices].sort((a, b) => a - b)) {
+    const ultimo = tramos[tramos.length - 1];
+    if (ultimo && i === ultimo[ultimo.length - 1] + 1 && ultimo.length < max) ultimo.push(i);
+    else tramos.push([i]);
+  }
+  return tramos;
+}
+
+/**
+ * PDF con capa de texto y páginas escaneadas (0.3.0). PROD, Revisor (9-dic-2026, #61): la copia simple de un acta de
+ * transparencia con la FEIN unida como documento digitalizado (págs. 10 a 63) llegaba con el texto de las 9 primeras
+ * páginas y nada de la FEIN, y el Revisor contestaba que no constaban sus condiciones. Las páginas escaneadas se pasan
+ * por el OCR en tramos y su transcripción ocupa su sitio, rotulada. Si no se pueden separar (PDF cifrado, como muchas
+ * copias firmadas), va el PDF entero al OCR: la transcripción incluye también las páginas de texto.
+ */
+async function completarPaginasEscaneadas(
+  bytes: Uint8Array, paginas: string[], escaneadas: number[], ocr: OcrConfig,
+): Promise<{ texto: string; aviso: string } | null> {
+  const elegidas = escaneadas.slice(0, MAX_PAGINAS_OCR_PARCIAL);
+  const tramos = tramosDePaginas(elegidas);
+  const leidas = new Map<number, string>(); // primera página del tramo → texto rotulado
+  const cubiertas = new Set<number>();
+  let separable = true;
+  for (const tramo of tramos) {
+    const sub = await pdfConPaginas(bytes, tramo);
+    if (!sub) { separable = false; break; }
+    const t = await ocrTolerante({ platformUrl: ocr.platformUrl, serviceKey: ocr.serviceKey, bytes: sub, mimeType: 'application/pdf' });
+    if (!t) continue; // ese tramo se queda con lo que tuviera de capa de texto
+    leidas.set(tramo[0], `${rotulo(tramo[0], tramo[tramo.length - 1])}\n${t}`);
+    for (const i of tramo) cubiertas.add(i);
+  }
+  if (!separable) {
+    const t = await ocrTolerante({ platformUrl: ocr.platformUrl, serviceKey: ocr.serviceKey, bytes, mimeType: 'application/pdf' });
+    return t ? { texto: t, aviso: 'El documento tiene páginas escaneadas y se ha transcrito entero por OCR.' } : null;
+  }
+  if (!cubiertas.size) return null;
+  const partes: string[] = [];
+  paginas.forEach((p, i) => {
+    if (leidas.has(i)) partes.push(leidas.get(i)!);
+    else if (!cubiertas.has(i) && p) partes.push(p);
+  });
+  const n = cubiertas.size;
+  const resto = escaneadas.length - elegidas.length;
+  const aviso = `${n === 1 ? 'Una página escaneada se ha' : `${n} páginas escaneadas se han`} transcrito por OCR.` +
+    (resto > 0 ? ` Otras ${resto} no, por superar el máximo de ${MAX_PAGINAS_OCR_PARCIAL}.` : '');
+  return { texto: partes.join('\n').trim(), aviso };
+}
+
+/**
+ * Las imágenes grandes de un Word que SÍ tiene texto (0.3.0). PROD, Revisor (9-dic-2026, #60): el certificado de la
+ * junta pegado como imagen en el borrador no se leía, y el Revisor pedía una mención que el certificado ya cubría. Van
+ * al final, rotuladas: el extractor de Word no dice dónde estaba cada imagen. Los logos y membretes se descartan por
+ * tamaño (`MINIMO_BYTES_ESCANEO_CON_TEXTO`).
+ */
+async function ocrDeImagenesConTexto(bytes: Uint8Array, ocr: OcrConfig): Promise<string | null> {
+  const imagenes = imagenesIncrustadas(bytes).filter((im) => im.bytes.length >= MINIMO_BYTES_ESCANEO_CON_TEXTO);
+  const partes: string[] = [];
+  for (const [k, im] of imagenes.entries()) {
+    const t = await ocrTolerante({ platformUrl: ocr.platformUrl, serviceKey: ocr.serviceKey, bytes: im.bytes, mimeType: im.mime });
+    if (t) partes.push(`[Imagen ${k + 1} de ${imagenes.length} incrustada en el documento, transcrita por OCR]\n${t}`);
+  }
+  return partes.length ? partes.join('\n\n') : null;
 }

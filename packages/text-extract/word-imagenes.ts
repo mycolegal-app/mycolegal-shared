@@ -12,6 +12,8 @@ export interface ImagenIncrustada { mime: 'image/jpeg' | 'image/png'; bytes: Uin
 
 /** Lo que no es un escaneo: iconos, viñetas, logos pequeños. */
 const MINIMO_BYTES = 8_000;
+/** En un Word que ya tiene texto, sólo se leen las imágenes de un escaneo: un logo o un membrete no llega a esto. */
+export const MINIMO_BYTES_ESCANEO_CON_TEXTO = 40_000;
 
 /** Fin de un JPEG que empieza en `i` (SOI), o -1 si no es un JPEG entero. */
 function finJpeg(b: Uint8Array, i: number): number {
