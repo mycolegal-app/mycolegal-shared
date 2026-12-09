@@ -243,6 +243,18 @@ async function extraerTextoCrudo(bytes: Uint8Array, opts: ExtraerTextoOpts = {})
 
 /** Páginas escaneadas que se mandan al OCR como mucho, por documento (coste acotado). */
 export const MAX_PAGINAS_OCR_PARCIAL = 200;
+/** Llamadas al OCR a la vez, como mucho. */
+const OCR_EN_PARALELO = 4;
+
+/** `fn` sobre cada elemento, como mucho `n` a la vez; los resultados en el orden de entrada. */
+async function enParalelo<T, R>(xs: T[], n: number, fn: (x: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(xs.length);
+  let siguiente = 0;
+  const trabajador = async () => { while (siguiente < xs.length) { const k = siguiente++; out[k] = await fn(xs[k]); } };
+  await Promise.all(Array.from({ length: Math.min(n, xs.length) }, trabajador));
+  return out;
+}
+
 /** Páginas por llamada al OCR: un trozo así no pasa del tope de bytes de platform aunque cada hoja sea una foto. */
 const PAGINAS_POR_LLAMADA = 25;
 
@@ -274,14 +286,24 @@ async function completarPaginasEscaneadas(
   const tramos = tramosDePaginas(elegidas);
   const leidas = new Map<number, string>(); // primera página del tramo → texto rotulado
   const cubiertas = new Set<number>();
-  let separable = true;
+  // Se separan todos antes de llamar a nadie: si uno no se puede, va el PDF entero (una sola llamada).
+  const subs: Uint8Array[] = [];
   for (const tramo of tramos) {
     const sub = await pdfConPaginas(bytes, tramo);
-    if (!sub) { separable = false; break; }
-    const t = await ocrTolerante({ platformUrl: ocr.platformUrl, serviceKey: ocr.serviceKey, bytes: sub, mimeType: 'application/pdf' });
-    if (!t) continue; // ese tramo se queda con lo que tuviera de capa de texto
-    leidas.set(tramo[0], `${rotulo(tramo[0], tramo[tramo.length - 1])}\n${t}`);
-    for (const i of tramo) cubiertas.add(i);
+    if (!sub) break;
+    subs.push(sub);
+  }
+  const separable = subs.length === tramos.length;
+  if (separable) {
+    // Varios tramos a la vez: 54 páginas en 3 tramos seguidos eran 90 s dentro de la subida (límite de Cloud Run: 300 s).
+    const textos = await enParalelo(subs, OCR_EN_PARALELO, (sub) =>
+      ocrTolerante({ platformUrl: ocr.platformUrl, serviceKey: ocr.serviceKey, bytes: sub, mimeType: 'application/pdf' }));
+    textos.forEach((t, k) => {
+      const tramo = tramos[k];
+      if (!t) return; // ese tramo se queda con lo que tuviera de capa de texto
+      leidas.set(tramo[0], `${rotulo(tramo[0], tramo[tramo.length - 1])}\n${t}`);
+      for (const i of tramo) cubiertas.add(i);
+    });
   }
   if (!separable) {
     const t = await ocrTolerante({ platformUrl: ocr.platformUrl, serviceKey: ocr.serviceKey, bytes, mimeType: 'application/pdf' });

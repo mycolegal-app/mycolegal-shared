@@ -1,5 +1,13 @@
 # @mycolegal-app/text-extract — Changelog
 
+## 0.3.1 — Los tramos escaneados van al OCR en paralelo (2026-12-09)
+
+Type: **patch**
+
+Con el acta real de la #61 (63 págs., 54 escaneadas en 3 tramos), las llamadas en serie tardaban 90 s dentro de la
+subida al Revisor (límite de Cloud Run: 300 s; 200 páginas serían 8 tramos, ~240 s). Ahora van hasta 4 a la vez:
+~55 s. Si algún tramo no se puede separar, se separan todos antes de llamar y va el PDF entero en una sola llamada.
+
 ## 0.3.0 — Lo escaneado dentro de un documento con texto también se lee (opción `ocrParcial`) (2026-12-09)
 
 Type: **minor**

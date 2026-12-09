@@ -84,7 +84,7 @@ try {
   // Dos tramos separados → dos llamadas.
   llamadas.length = 0;
   const r2 = await extraerTexto(await pdfMixto(new Set([1, 4, 5]), 6), { mime: 'application/pdf', ocr, ocrParcial: true });
-  assert.deepEqual(llamadas, [1, 2]);
+  assert.deepEqual([...llamadas].sort(), [1, 2], "una llamada por tramo (en paralelo: en cualquier orden)");
   assert.ok(r2.texto.includes('[Página 2: escaneada') && r2.texto.includes('[Páginas 5 a 6: escaneadas'));
   console.log('  ✓ tramos separados: una llamada por tramo');
 
