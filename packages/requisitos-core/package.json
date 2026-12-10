@@ -1,6 +1,6 @@
 {
   "name": "@mycolegal-app/requisitos-core",
-  "version": "0.3.26",
+  "version": "0.3.27",
   "type": "module",
   "main": "./index.ts",
   "types": "./index.ts",
