@@ -919,7 +919,13 @@ export async function resolverRequisitos(
   if (deSujeto.length) {
     hechos = { ...hechos, sujetos: (hechos.sujetos ?? []).map((s) => {
       const suyos = deSujeto.filter((d) => d.sujetoId === s.id);
-      return suyos.length ? { ...s, hechos: { ...Object.fromEntries(suyos.map((d) => [d.fact.split('.').slice(1).join('.'), d.valor])), ...s.hechos } } : s;
+      if (!suyos.length) return s;
+      // Su TIPO deducido (la letra del NIF: B → SL; catálogo 1.3.25) es también SU tipo, el que miran las reglas de un
+      // papel con tipo (`aplicaPorSujeto`), si no traía uno: sin esto la certificación de junta de una S.L. no se pedía.
+      const deducido = suyos.find((d) => d.fact === FACT_TIPO_SUJETO)?.valor;
+      // También si traía uno más general (PERSONA_JURIDICA y se deduce SL): el más concreto.
+      const tipo = deducido && (!s.tipo || (String(deducido) !== s.tipo && esUn(String(deducido), s.tipo))) ? deducido : null;
+      return { ...s, ...(tipo ? { tipo: String(tipo) } : {}), hechos: { ...Object.fromEntries(suyos.map((d) => [d.fact.split('.').slice(1).join('.'), d.valor])), ...s.hechos } };
     }) };
   }
   // Datos que se preguntan por otro (catálogo 1.1.64): la antigüedad, por el año de terminación.

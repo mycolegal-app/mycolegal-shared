@@ -75,3 +75,30 @@ describe('resolverRequisitos con derivarPorSujeto', () => {
     expect(r.derivados).toEqual([expect.objectContaining({ sujetoId: 'a', propone: true })]);
   });
 });
+
+describe('el TIPO deducido es el tipo del interviniente (catálogo 1.3.25: la letra del NIF)', () => {
+  const TIPOS_SUJETO: NodoTipo[] = [
+    { codigo: 'SUJETO', parentCodigo: null }, { codigo: 'PERSONA_FISICA', parentCodigo: 'SUJETO' },
+    { codigo: 'PERSONA_JURIDICA', parentCodigo: 'SUJETO' }, { codigo: 'SOCIEDAD_CAPITAL', parentCodigo: 'PERSONA_JURIDICA' },
+    { codigo: 'SL', parentCodigo: 'SOCIEDAD_CAPITAL' },
+  ];
+  const TIPO: DerivadoDef = {
+    fact: 'SUJETO.TIPO',
+    tramos: [{ valor: 'SL', porQue: 'NIF con letra B.', si: [{ fact: 'SUJETO.NUM_DOCUMENTO', op: 'MATCHES', valor: '^[Bb]-?[0-9]{7}[0-9A-Ja-j]$', scopeRol: null, paraTipo: null }] }],
+  };
+  const junta = regla({ codigo: 'R_JUNTA', roles: [{ rolCodigo: null, sujetoTipoCodigo: 'SOCIEDAD_CAPITAL' }] });
+  const conTipo = (): RepositorioRequisitos => ({
+    ...repo({ reglas: [junta], tiposObjeto: TIPOS_OBJETO, tiposSujeto: TIPOS_SUJETO }),
+    async derivados() { return [TIPO]; },
+  });
+  const sl = (tipo: string | null) => ({ sujetos: [{ id: 'v', rol: 'VENDEDOR', tipo, hechos: { NUM_DOCUMENTO: 'B46123456' } }] });
+  it('sin tipo, la S.L. por su NIF entra en la regla de sociedades de capital', async () => {
+    const r = await resolverRequisitos(conTipo(), '0501', sl(null), { derivarPorSujeto: true });
+    expect(r.descartados.map((x) => x.codigo)).not.toContain('R_JUNTA');
+    expect(r.firmes.map((x) => x.codigo)).toContain('R_JUNTA');
+  });
+  it('con un tipo más general (PERSONA_JURIDICA), se concreta; uno ajeno contestado manda', async () => {
+    expect((await resolverRequisitos(conTipo(), '0501', sl('PERSONA_JURIDICA'), { derivarPorSujeto: true })).firmes.map((x) => x.codigo)).toContain('R_JUNTA');
+    expect((await resolverRequisitos(conTipo(), '0501', sl('PERSONA_FISICA'), { derivarPorSujeto: true })).firmes.map((x) => x.codigo)).not.toContain('R_JUNTA');
+  });
+});
