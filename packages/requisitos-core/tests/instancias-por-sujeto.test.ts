@@ -119,3 +119,24 @@ describe('regla por persona que no se cumple para NINGUNO de su papel (0701-R07,
     expect(r.descartados.map((x) => x.codigo)).not.toContain('R07');
   });
 });
+
+// 10-dic-2026 (Catálogo; activo esencial de dos sociedades): una condición acotada a un papel no se lee, para la instancia
+// de alguien que no tiene ese papel, del dato de otro que sí lo tiene.
+describe('instancia de alguien sin el papel de la condición', () => {
+  const junta = (codigo: string, valor: boolean, rol: string) => regla({
+    codigo, scopeGeneracion: 'POR_SUJETO',
+    roles: [{ rolCodigo: null, sujetoTipoCodigo: 'PERSONA_JURIDICA' }],
+    condiciones: [cond('SUJETO', 'ACTIVO_ESENCIAL', 'EQ', valor, { scopeRolCodigo: rol })],
+  });
+  const reglas = [junta('CERT_V', true, 'VENDEDOR'), junta('CERT_C', true, 'COMPRADOR')];
+  const dos = { sujetos: [
+    { id: 'V', rol: 'VENDEDOR', tipo: 'PERSONA_JURIDICA', hechos: { ACTIVO_ESENCIAL: true } },
+    { id: 'C', rol: 'COMPRADOR', tipo: 'PERSONA_JURIDICA', hechos: { ACTIVO_ESENCIAL: false } },
+  ] };
+  it('la del comprador no toma el dato de la vendedora', async () => {
+    const r = await resolverRequisitos(repo({ tiposObjeto: TIPOS_OBJETO, tiposSujeto: TIPOS_SUJETO, reglas }), '0501', dos);
+    const de = (codigo: string) => [...r.firmes, ...r.condicionados].find((y) => y.codigo === codigo)?.instancias.map((i) => i.sujetoId).sort() ?? null;
+    expect(de('CERT_V')).toEqual(['V']);
+    expect(de('CERT_C')).toBeNull();
+  });
+});

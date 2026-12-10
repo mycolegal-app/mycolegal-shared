@@ -405,6 +405,11 @@ export function evaluar(
             : !(DE_LA_PARTE.has(c.fact) && acompana(s.rol)))
           : (hechos.objetos ?? []);
         const fijo = ambito === 'SUJETO' ? fijar.sujetoId : fijar.objetoId;
+        // La instancia de una persona que NO tiene el papel al que acota la condición: la condición no es suya y no se
+        // lee de otro de ese papel (Catálogo, 10-dic-2026: la del COMPRADOR tomaba el ACTIVO_ESENCIAL del DISPONENTE y
+        // le pedía la certificación de la junta de la vendedora; GLOBAL-R49/R50/R152, 0501-R18).
+        const todos = ambito === 'SUJETO' ? (hechos.sujetos ?? []) : (hechos.objetos ?? []);
+        const fueraDeSuPapel = !!fijo && !!c.scopeRolCodigo && !cands.some((x) => x.id === fijo) && todos.some((x) => x.id === fijo);
         if (fijo && cands.some((x) => x.id === fijo)) cands = cands.filter((x) => x.id === fijo);
         // Sin intervinientes u objetos, la presunción hace de interviniente u objeto virtual.
         // El tipo de bien o de interviniente no es un atributo: vive en `tipo`, no en
@@ -429,7 +434,9 @@ export function evaluar(
           if (Array.isArray(ex) && existencias.get(c.fact)?.preguntable) pendiente = ex;
           return undefined;
         };
-        if (cands.length === 0) {
+        if (fueraDeSuPapel) {
+          v = false;
+        } else if (cands.length === 0) {
           // Sin intervinientes con datos (Redactor, antes de que los tengan): también aquí cuenta si el dato existe,
           // con lo que presume el caso. Si no se sabe, se pide el dato del que depende (garaje de Sabadell, 2.ª pasada
           // del 14-nov-2026: las tarjetas del régimen salían antes que las del estado civil).
