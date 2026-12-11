@@ -112,7 +112,14 @@
       "buyInProgress": "Compra en curs. El teu saldo s'actualitzarà en uns segons.",
       "paymentsUnavailable": "Els pagaments no estan disponibles ara mateix.",
       "vatNote": "Preus sense IVA; s'hi afegeix el 21 % en el cobrament.",
-      "noPacks": "No hi ha packs disponibles."
+      "noPacks": "No hi ha packs disponibles.",
+      "panelMios": "Els meus consums",
+      "panelNotaria": "Notaria",
+      "panelSinConsumos": "Encara no hi ha consums de MycoBot.",
+      "panelVerMas": "Veure’n més",
+      "panelHistorialCompleto": "Veure l’historial complet →",
+      "panelSinSaldoAdmin": "Sense crèdits: les funcions de MycoBot estan aturades fins que es recarregui el saldo.",
+      "panelSinSaldoUsuario": "Sense crèdits: les funcions de MycoBot estan aturades. Avisa qui administra el compte de la notaria perquè el recarregui."
     },
     "impersonation": {
       "btn": "Suplantar usuari",

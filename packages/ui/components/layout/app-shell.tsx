@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, useEffect, type ReactNode } from "react";
+import { useState, useEffect, useCallback, type ReactNode } from "react";
 import { Menu, Coins } from "lucide-react";
 import { PageHeaderProvider, usePageHeader } from "./page-header-context";
 import { ConfirmProvider } from "../shared/confirm-dialog";
-import { CreditsUrlProvider } from "./credits-url-context";
+import { CreditsUrlProvider, useCreditsUrl } from "./credits-url-context";
 import { type AppInfo } from "./app-info";
 import { IdleTimeout } from "./idle-timeout";
 import { AppSwitcherBar } from "./app-switcher-bar";
@@ -20,6 +20,7 @@ import {
 import { useAuthFetchGuard } from "../../hooks/use-auth-fetch-guard";
 import { useIsOrgAdmin } from "../../hooks/use-is-org-admin";
 import { CreditsPurchaseModal } from "../shared/credits-purchase-modal";
+import { CreditPanel, type CreditBalanceData } from "../shared/credit-panel";
 import { useI18n } from "../i18n/i18n-context";
 import { cn } from "../../lib/utils";
 import { pedirAuthMe, olvidarAuthMe } from "../../lib/auth-me";
@@ -261,28 +262,28 @@ function OrgBadge({ org }: { org: OrgInfo }) {
 
 // Saldo del monedero único de créditos de IA de la org, bajo el nombre en la
 // barra superior. Lee `/api/credits/balance` (proxy a platform en cada app); si
-// la app no lo expone o falla, no renderiza nada. Para org_admin es un botón que
-// abre el modal de compra de packs; para el resto, texto informativo.
+// la app no lo expone o falla, no renderiza nada. Al pulsarlo abre el panel de
+// créditos (desglose + últimos consumos; ver CreditPanel). Comprar, solo org_admin.
 function OrgCreditBalance() {
   const { t } = useI18n();
   const isOrgAdmin = useIsOrgAdmin();
-  const [total, setTotal] = useState<number | null>(null);
-  const [blocked, setBlocked] = useState(false);
+  const creditsUrl = useCreditsUrl();
+  const [balance, setBalance] = useState<CreditBalanceData | null>(null);
   // Fracción [0,1) del crédito EN CURSO ya consumida (acumulador por tokens). El chat
   // mide por tokens y solo debita créditos enteros al cruzar; esto muestra el avance
   // dentro del crédito actual (antes solo estaba en el rail de MycoBot, no en la toolbar).
   const [progress, setProgress] = useState(0);
   const [modalOpen, setModalOpen] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(false);
 
-  useEffect(() => {
+  const cargar = useCallback(() => {
     let alive = true;
     fetch("/api/credits/balance")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (!alive || !d) return;
         if (typeof d.total === "number") {
-          setTotal(d.total);
-          setBlocked(Boolean(d.blocked));
+          setBalance(d as CreditBalanceData);
           setProgress(typeof d.nextCreditProgress === "number" ? d.nextCreditProgress : 0);
         }
       })
@@ -292,7 +293,16 @@ function OrgCreditBalance() {
     };
   }, []);
 
-  if (total === null) return null;
+  useEffect(() => cargar(), [cargar]);
+
+  const cerrarPanel = useCallback(() => setPanelOpen(false), []);
+
+  if (balance === null) return null;
+  const total = balance.total;
+  const blocked = Boolean(balance.blocked);
+  // El proxy dice si administra (`canManage`); si la app aún sirve un proxy viejo
+  // sin ese campo, se cae al hook del cliente.
+  const canManage = balance.canManage ?? isOrgAdmin;
 
   const pct = Math.min(100, Math.max(0, Math.round(progress * 100)));
 
@@ -302,7 +312,7 @@ function OrgCreditBalance() {
         "inline-flex items-center gap-1.5 text-[11px] leading-tight",
         blocked ? "text-amber-300" : "text-navy-200",
       )}
-      title={t(isOrgAdmin ? "ui.billing.buyCredits" : "ui.billing.credits")}
+      title={t("ui.billing.credits")}
     >
       <Coins className="h-3 w-3 shrink-0" />
       <span className="truncate">{t("ui.billing.creditsBalance", { n: String(total) })}</span>
@@ -321,21 +331,37 @@ function OrgCreditBalance() {
     </span>
   );
 
-  // Solo org_admin puede comprar (el proxy exige billing:write; aquí gateamos el
-  // trigger). El resto ve el saldo como texto sin acción.
-  if (!isOrgAdmin) return content;
-
   return (
-    <>
+    <div className="relative">
       <button
         type="button"
-        onClick={() => setModalOpen(true)}
+        data-testid="credit-balance-button"
+        aria-expanded={panelOpen}
+        onClick={() => {
+          if (!panelOpen) cargar();
+          setPanelOpen((v) => !v);
+        }}
         className="text-left transition-colors hover:text-white"
       >
         {content}
       </button>
-      <CreditsPurchaseModal open={modalOpen} onOpenChange={setModalOpen} />
-    </>
+      {panelOpen && (
+        <CreditPanel
+          balance={{ ...balance, canManage }}
+          creditsUrl={canManage ? creditsUrl : null}
+          onBuy={
+            canManage
+              ? () => {
+                  setPanelOpen(false);
+                  setModalOpen(true);
+                }
+              : undefined
+          }
+          onClose={cerrarPanel}
+        />
+      )}
+      {canManage && <CreditsPurchaseModal open={modalOpen} onOpenChange={setModalOpen} />}
+    </div>
   );
 }
 

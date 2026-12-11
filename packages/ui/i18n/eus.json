@@ -111,7 +111,14 @@
       "buyInProgress": "Erosketa abian. Zure saldoa segundo batzuetan eguneratuko da.",
       "paymentsUnavailable": "Ordainketak ez daude erabilgarri une honetan.",
       "vatNote": "Prezioak BEZ gabe; %21 gehitzen da kobrantzan.",
-      "noPacks": "Ez dago packik erabilgarri."
+      "noPacks": "Ez dago packik erabilgarri.",
+      "panelMios": "Nire kontsumoak",
+      "panelNotaria": "Notaria",
+      "panelSinConsumos": "Oraindik ez dago MycoBot-en kontsumorik.",
+      "panelVerMas": "Gehiago ikusi",
+      "panelHistorialCompleto": "Historia osoa ikusi →",
+      "panelSinSaldoAdmin": "Krediturik gabe: MycoBot-en funtzioak geldirik daude saldoa birkargatu arte.",
+      "panelSinSaldoUsuario": "Krediturik gabe: MycoBot-en funtzioak geldirik daude. Esan notariako kontua kudeatzen duenari birkarga dezan."
     },
     "impersonation": {
       "btn": "Erabiltzailea ordezkatu",

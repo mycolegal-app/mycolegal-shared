@@ -225,7 +225,14 @@ export interface CreditsRoutesConfig {
 
 // El proxy recibe el AuthContext completo de la app (orgId + rol cross-app +
 // permisos). Tipamos solo lo que usamos; en runtime la app inyecta el resto.
-type CreditsAuth = { orgId: string; authRole?: string; permissions?: string[] };
+type CreditsAuth = {
+  orgId: string;
+  authRole?: string;
+  permissions?: string[];
+  /** Usuario de auth (identidad global). Es el `userId` que guarda el libro mayor. */
+  authUserId?: string;
+  userId?: string;
+};
 type CreditsContext = { params: Promise<{ path?: string[] }>; auth: CreditsAuth };
 type CreditsHandler = (request: NextRequest, context: CreditsContext) => Promise<Response>;
 
@@ -254,9 +261,21 @@ export function createCreditsRoutes(config: CreditsRoutesConfig) {
   // Lecturas (cualquier usuario de la org): saldo del monedero y catálogo de packs.
   // El saldo se pinta en la cabecera de todas las apps; los packs son catálogo
   // (nombre/precio), no dato sensible.
-  const GET = config.withAuth(async (_request, context) => {
+  const GET = config.withAuth(async (request, context) => {
     const orgId = context.auth.orgId;
     const op = (await context.params).path?.[0] ?? 'balance';
+    if (op === 'history') return historial(request, context.auth);
+    if (op === 'balance') {
+      // El saldo lleva además si quien mira administra la org: el panel de la
+      // cabecera decide con eso si enseña «Comprar» y la pestaña de la notaría.
+      const res = await fetch(`${base}/internal/credits/balance?orgId=${encodeURIComponent(orgId)}`, {
+        headers: { 'X-Service-Key': config.serviceKey },
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      return NextResponse.json(res.ok ? { ...data, canManage: canManageBilling(context.auth) } : data, {
+        status: res.status,
+      });
+    }
     const path =
       op === 'balance'
         ? '/internal/credits/balance'
@@ -270,6 +289,36 @@ export function createCreditsRoutes(config: CreditsRoutesConfig) {
     const data = await res.json().catch(() => ({}));
     return NextResponse.json(data, { status: res.status });
   });
+
+  /**
+   * GET /api/credits/history?ambito=mio|notaria&limit=&cursor= — consumos de IA.
+   * `mio` (defecto): solo los del usuario de la sesión. `notaria`: los de toda la
+   * org, solo para quien la administra (403 si no). El filtro lo pone el servidor:
+   * el cliente no elige de quién ve los consumos.
+   */
+  async function historial(request: NextRequest, auth: CreditsAuth): Promise<Response> {
+    const url = new URL(request.url);
+    const deLaNotaria = url.searchParams.get('ambito') === 'notaria';
+    if (deLaNotaria && !canManageBilling(auth)) {
+      return NextResponse.json({ error: { code: 'FORBIDDEN' } }, { status: 403 });
+    }
+    const qs = new URLSearchParams({ orgId: auth.orgId });
+    if (!deLaNotaria) {
+      const userId = auth.authUserId ?? auth.userId;
+      // Sin usuario identificable no hay «lo mío»: lista vacía, nunca lo de todos.
+      if (!userId) return NextResponse.json({ data: { items: [], nextCursor: null } });
+      qs.set('userId', userId);
+    }
+    const limit = Number(url.searchParams.get('limit'));
+    qs.set('limit', String(Number.isFinite(limit) && limit > 0 ? Math.min(limit, 50) : 10));
+    const cursor = url.searchParams.get('cursor');
+    if (cursor) qs.set('cursor', cursor);
+    const res = await fetch(`${base}/internal/credits/history?${qs.toString()}`, {
+      headers: { 'X-Service-Key': config.serviceKey },
+    });
+    const data = await res.json().catch(() => ({}));
+    return NextResponse.json(data, { status: res.status });
+  }
 
   // Escrituras (SOLO org_admin): iniciar la compra de un pack. Se valida el rol
   // en el propio proxy (403 si no). `orgId` SIEMPRE de la sesión, nunca del
