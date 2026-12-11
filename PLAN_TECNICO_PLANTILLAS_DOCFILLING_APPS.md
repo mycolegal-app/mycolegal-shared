@@ -1,6 +1,6 @@
 # PLAN TÉCNICO — Plantillas de documento con el motor DocFilling en Legifirma y Pólizas
 
-> Estado: **corte de lanzamiento (F5+F6) en PROD el 27-nov** (legifirma e25bb12, polizas 18f64f3, platform d04effb; e2e TEST 211/0 y 22/0). Micó ya tenía en Config ciudad, colegio y notario firmante: nada que copiar. 27-nov, tarde, en LOCAL: editor CodeMirror (ui 3.2.82), regla común del notario firmante (sharedlib 0.12.50, `server/notarios-firmantes`; Redactor la adopta en su código) y siembra sin `*-config` ni `archivo-personas` (platform 8fece60); TEST/PROD con OK de Carles. Revisado 3-dic-2026: F0, F1, F3, F5, F6 y F7 hechas (F1 y F3 con el diseño cambiado: tabla `documento_membrete`); F2 y F4 a medias porque Redactor conserva sus piezas (predefinidos, almacén, `docfilling-lang`) · Fecha: 16-nov-2026 (rev. 2), 27-nov (código y LOCAL)
+> Estado: **F0–F7 cerradas (F2 descartada); queda F8, el editor en Redactor (añadida 11-dic-2026). Plan activo.** Corte de lanzamiento (F5+F6) en PROD el 27-nov (legifirma e25bb12, polizas 18f64f3, platform d04effb; e2e TEST 211/0 y 22/0). Micó ya tenía en Config ciudad, colegio y notario firmante: nada que copiar. 27-nov, tarde, en LOCAL: editor CodeMirror (ui 3.2.82), regla común del notario firmante (sharedlib 0.12.50, `server/notarios-firmantes`; Redactor la adopta en su código) y siembra sin `*-config` ni `archivo-personas` (platform 8fece60); TEST/PROD con OK de Carles. Revisado 3-dic-2026: F0, F1, F3, F5, F6 y F7 hechas (F1 y F3 con el diseño cambiado: tabla `documento_membrete`); F2 y F4 a medias porque Redactor conserva sus piezas (predefinidos, almacén, `docfilling-lang`) · Fecha: 16-nov-2026 (rev. 2), 27-nov (código y LOCAL)
 > (`sharedlib` + `ui`); consumidoras: `mycolegal-legifirma` y `mycolegal-polizas`; toca también `mycolegal-platform`
 > (esquema compartido) y `mycolegal-redactor` (piezas que se suben a shared).
 >
@@ -319,6 +319,36 @@ El objetivo: que la notaría escriba sus datos una vez y le sirvan en las tres a
 - [ ] Publicar `sharedlib` y `ui` **a mano** si hay sesiones paralelas (`publish-package.sh ui` re-sincroniza las
       quince consumidoras).
 - [ ] LOCAL (avisando antes a Lanzamiento). **TEST y PROD sólo con OK expreso de Carles.**
+
+### F8 · Editor en Redactor: las notarías modifican y crean párrafos y esquemas
+
+> Añadida el 11-dic-2026 por decisión de Carles, al repasar los planes. Hasta ahora el editor CodeMirror solo
+> sirve para las plantillas de LegiFirma y Pólizas. Los párrafos y esquemas de la librería de Redactor se editan en
+> el Drive y se cargan con el cargador de Catálogo; ninguna notaría puede tocarlos. El plan sigue activo por esta fase.
+
+**Objetivo.** Que una notaría pueda, desde Redactor:
+- modificar un párrafo o un esquema de la librería para su notaría;
+- crear párrafos y esquemas nuevos;
+
+con el mismo editor (`ui` · `docfilling-code-editor`, resaltado y validación DocFilling).
+
+**Alcance previsto (por decidir con Carles antes de programar):**
+- **Capa propia de la notaría sobre la librería común.** Lo que edite una notaría es una versión SUYA del párrafo o del
+  esquema y tapa la común solo en su organización. La común no cambia: la sigue manteniendo y promocionando Catálogo.
+  Habrá que decidir qué pasa cuando Catálogo cambia una pieza que la notaría ha personalizado: aviso, comparar o
+  volver a la común.
+- **Validación al guardar** con `docfilling-core`: compila el esquema con sus INCLUDE y rechaza los errores (IF/FOR
+  sin cerrar, ELSEIF, referencias rotas), igual que el cargador. Los errores se ven en el editor.
+- **Vista previa** del documento con datos de ejemplo antes de guardar.
+- **Quién edita:** probablemente org_admin, o un permiso nuevo de Redactor («editar librería»). Por decidir.
+- **Historial y vuelta atrás** por pieza: quién y cuándo, y poder restaurar la versión común.
+- **Nuevos esquemas:** qué acto o actos cubren (metadatos `SCHEMA:`) y cómo aparecen en la elección de modelo.
+- **Mezcla con el motor:** la caché y el compilado de esquemas tienen que distinguir la capa de cada notaría.
+
+**Reparto.** El código de Redactor lo hace la sesión Redactor. Las piezas compartidas (editor y validación) van en
+`ui` y `docfilling-core`. Catálogo opina sobre la frontera con la librería común.
+
+**Despliegue.** LOCAL → TEST → PROD con OK expreso de Carles.
 
 ---
 
