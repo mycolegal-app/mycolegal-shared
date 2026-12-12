@@ -1,5 +1,11 @@
 # PLAN TÉCNICO — Datos de contactos en las plantillas DocFilling: `{{SYSTEM:CONTACT<…>}}`
 
+> **11-dic-2026 (Carles, revisión de planes): activo.** Ninguna notaría tiene aún códigos de contacto para
+> plantillas (Carles lo sabe; F1 datos pendiente). F4 (campo «Código para plantillas» en Contactos de Notaría)
+> es el siguiente paso, B&F. F5: el párrafo `PARR_TRAMITACION_REGISTRAL_3_REPRESENTANTE_CB` ya usa
+> `SYSTEM:CONTACT<[REPRESENTANTE_FISCAL_REGISTRAL]>` en el Drive `_PROD` (2-dic). Autocompletado del editor
+> (F3): lo cubre la F8 de `PLAN_TECNICO_PLANTILLAS_DOCFILLING_APPS.md`.
+
 > Estado: **Decisiones D1–D6 cerradas por Carles (24-nov-2026, §6). Revisado 3-dic-2026: F0 y F2 (motor) hechas, F3 (Redactor) hecha salvo el autocompletado del editor; F1 con la migración hecha y los datos de Micó sin comprobar; F4 (Notaría), F5 (biblioteca) y F6 (despliegue) pendientes** · Fecha: 23-nov-2026, revisado 24-nov-2026 · Repo dueño: `mycolegal-shared` (`packages/docfilling-core`)
 >
 > **Repos afectados:**
@@ -241,7 +247,9 @@ Decisiones D1–D6 y, con Tramitación, confirmar que se puede ensanchar `codigo
 - Quién: B&F
 - Tamaño aprox.: 1 j
 
-### F5 · Biblioteca
+### F5 · Biblioteca ✅
+
+> 11-dic-2026: reescrito en `_PROD` el 2-dic (`SYSTEM:CONTACT<[REPRESENTANTE_FISCAL_REGISTRAL]>`).
 
 > Revisión 3-dic-2026: sin evidencia en git; la biblioteca vive en el Drive y no se ha comprobado `PARR_TRAMITACION_REGISTRAL_3_REPRESENTANTE_CB`.
 
