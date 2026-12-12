@@ -238,9 +238,9 @@ Decisiones D1–D6 y, con Tramitación, confirmar que se puede ensanchar `codigo
 - Quién: B&F
 - Tamaño aprox.: 2 j
 
-### F4 · Notaría ⏳
+### F4 · Notaría ✅
 
-> **12-dic-2026 — en LOCAL y TEST** (notaria `54fc531`; e2e TEST 253/0): en la ficha del contacto, «Uso en plantillas» con tipo y código
+> **12-dic-2026 — EN PROD** (notaria `54fc531`, revisión 00573; e2e TEST 253/0): en la ficha del contacto, «Uso en plantillas» con tipo y código
 > (permiso `clientes:tipoExterno:write`); gestoría sin código → 422, repetido en la notaría → 409, `A-Z0-9_` en
 > mayúsculas. Va en la ficha y no en el diálogo compartido de `ui` para no publicar el paquete. e2e F33a al día.
 
