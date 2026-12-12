@@ -136,7 +136,7 @@ Esfuerzo ≈ **14–17 jornadas** (antes 22–26: la pieza genérica, el sobre c
 ## 7. Fuera de alcance (y dónde vive)
 
 - **DocFilling**: ya sigue la convención. El ajuste de esquemas y el editor para notarías son F3 de
-  `mycolegal-redactor/PLAN_TECNICO_REDACTOR_UI.md` y F8 de `PLAN_TECNICO_PLANTILLAS_DOCFILLING_APPS.md`. Los packs
+  `mycolegal-redactor/PLAN_TECNICO_REDACTOR.md` y F8 de `PLAN_TECNICO_PLANTILLAS_DOCFILLING_APPS.md`. Los packs
   y el derecho de uso, en billing.
 - **Pieza genérica en `sharedlib`** (`CatalogAdapter`, `catalog_publicaciones`, sobre común de import/export):
   descartada el 11-dic-2026. Si un tercer catálogo necesitara lo mismo, se extrae entonces desde los dos casos

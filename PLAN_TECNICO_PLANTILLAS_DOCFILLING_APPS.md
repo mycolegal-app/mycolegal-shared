@@ -345,8 +345,8 @@ con el mismo editor (`ui` · `docfilling-code-editor`, resaltado y validación D
 - **Nuevos esquemas:** qué acto o actos cubren (metadatos `SCHEMA:`) y cómo aparecen en la elección de modelo.
 - **Mezcla con el motor:** la caché y el compilado de esquemas tienen que distinguir la capa de cada notaría.
 
-**Ya empezado en otro plan.** Es la F3 de `mycolegal-redactor/PLAN_TECNICO_REDACTOR_UI.md` («Override con el
-Editor, sólo notario», ⏳): el ajuste de párrafo por org ya existe (`redactor/src/lib/catalogo/parrafos.ts`); faltan
+**Ya empezado en otro plan.** Es la F3 de `mycolegal-redactor/PLAN_TECNICO_REDACTOR.md` («Editor para las
+notarías», antes F3 de `REDACTOR_UI`, fusionado el 12-dic): el ajuste de párrafo por org ya existe (`redactor/src/lib/catalogo/parrafos.ts`); faltan
 el permiso `biblioteca:override`, montar el editor y la escritura de esquemas de organización (`PUT/DELETE
 /api/libreria/esquema`). Esta F8 recoge el objetivo; el detalle de tareas vive allí. Sigue la convención de
 `PLAN_TECNICO_PATRON_CATALOGOS.md` §2.

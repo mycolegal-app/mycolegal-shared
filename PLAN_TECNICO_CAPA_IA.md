@@ -369,7 +369,7 @@ Estimación total: **16–19 jornadas**.
 
 ### F7 · Migración, tanda 4: Redactor (3 j) ⏸
 - [ ] `vertex.ts`: `generar`, `generarDeTarea` y `generarEnVivo` pasan a recibir una petición neutra. Los 10 módulos de §2.2 dejan de construir cuerpos Gemini.
-- [ ] `mycobot/agente.ts` y `turno-chat.ts` → `conversar`. Se borra la copia temporal del bucle (deuda de F6 de `PLAN_TECNICO_REDACTOR_UI`).
+- [ ] `mycobot/agente.ts` y `turno-chat.ts` → `conversar`. Se borra la copia temporal del bucle (deuda de F6 de `PLAN_TECNICO_REDACTOR_UI`, hoy en `redactor/_archived/`; plan vivo: `PLAN_TECNICO_REDACTOR.md`).
 - [ ] Caché explícita de `extraer.ts` y `evaluacion-requisitos.ts` → `Peticion.cache`.
 - [ ] `ia-grabada.ts` → se borra; la hace la etapa 5. **Una sola vez se pierde lo grabado**, porque la clave pasa a calcularse sobre la petición neutra: hay que volver a grabar (~1,5 € por pasada completa).
 - [ ] Runner de escrituras de referencia (0501) y suite de Redactor completa una vez en LOCAL (ver [[feedback_e2e_test_solo_antes_de_prod]]).
