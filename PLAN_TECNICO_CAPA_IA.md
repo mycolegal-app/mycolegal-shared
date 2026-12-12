@@ -1,6 +1,6 @@
 # PLAN TÉCNICO — Capa común de IA en `ai-core`: la plataforma, independiente de Vertex
 
-> Estado: **⏸ listo para lanzar, en espera (24-nov, Carles: «lo lanzaremos en otro momento»).** F0 hecha (22-nov): `vertex-gemini` a mano, AI SDK para el resto, tipos cerrados. Lo siguiente, cuando se lance, es F1 (§10). Revisado 3-dic-2026: sigue igual; F1–F10 marcadas ⏸ (no hay `tipos.ts`, `cliente.ts` ni adaptadores en `packages/ai-core/src`; el último commit de `ai-core` es del 15-nov) · Fecha: 21-nov-2026 · Repo dueño: `mycolegal-shared` (`packages/ai-core`)
+> Estado: **⏸ listo para lanzar, en espera (24-nov, Carles: «lo lanzaremos en otro momento»).** F0 hecha (22-nov): `vertex-gemini` a mano, AI SDK para el resto, tipos cerrados. Lo siguiente, cuando se lance, es F1 (§10). Revisado 3-dic-2026: sigue igual; F1–F10 marcadas ⏸ (no hay `tipos.ts`, `cliente.ts` ni adaptadores en `packages/ai-core/src`; el último commit de `ai-core` es del 15-nov). Revisado 11-dic-2026: igual (`ai-core` 0.1.11 solo con `modelo`, `prompts` y `contingencia`; lo usan consultor, platform, redactor, tramitacion, web y tributos). Un sitio nuevo que construye cuerpos Gemini desde el plan: `redactor/src/lib/generacion/escritura-previa.ts` (6-dic, «Partir de escritura previa»), que se suma a la F7 · Fecha: 21-nov-2026 · Repo dueño: `mycolegal-shared` (`packages/ai-core`)
 >
 > **Repos afectados:**
 > - `mycolegal-shared`: `ai-core` y, para vaciarlo, `sharedlib`.
@@ -13,7 +13,7 @@
 > - `mycolegal-platform/PLAN_TECNICO_ANONIMIZACION.md` encaja como una etapa más de la cadena de §3.4.
 > - `mycolegal-platform/PLAN_TECNICO_CATEGORIAS_MODELO.md`: la resolución de tarea → categoría → modelo y la contingencia se conservan tal cual; solo cambian de sitio.
 >
-> Cuando llegue al 100 % → mover a `completed/`.
+> Cuando llegue al 100 % → marcar ✅ y `git mv` a `_archived/`.
 
 ---
 
