@@ -1,6 +1,6 @@
 # PLAN TÉCNICO — IA grabada compartida para los e2e (ai-core + sharedlib)
 
-> Estado: **⏳ F1 ✅ publicada (sharedlib 0.12.75, ai-core 0.1.12); F2 consultor commiteada (a371bfa0), pendiente de e2e LOCAL (14-dic-2026, B&F).** Encargo de Carles («la IA grabada debería estar en ai-core»), con el
+> Estado: **⏳ F1 ✅ publicada (sharedlib 0.12.75, ai-core 0.1.12); F2 consultor ✅ LOCAL; F6 consultor ✅ TEST (14-dic-2026, B&F); pendientes F3 web, F4 platform/voz, F5 aviso a Redactor.** Encargo de Carles («la IA grabada debería estar en ai-core»), con el
 > visto bueno de Rendimiento después de validar el diseño de Redactor en TEST (833ad49: 3 tandas, 0 fallidos, 0
 > «sin-contexto»; las llamadas a Gemini bajaron de 323 a 258 y luego a 55). LOCAL → TEST lo coordina Rendimiento; TEST
 > y PROD necesitan el OK de Carles en el chat de B&F.
@@ -35,8 +35,8 @@ La clave es el sha256 de (modelo, cuerpo), quitando antes lo que cambia entre pa
 | Fase | Qué | Estado |
 |---|---|---|
 | F1 | ai-core 0.1.12 `ia-grabada` + sharedlib 0.12.75 con el interceptor, con tests | ✅ 14-dic, publicados (b0a19b5) |
-| F2 | consultor: registro en `instrumentation`, `vertex-stream`, `createPdfCache`, playwright `x-e2e-con-ia` | ⏳ 14-dic a371bfa0 + compose 4957e20; falta e2e LOCAL ×2 |
+| F2 | consultor: registro en `instrumentation`, `vertex-stream`, `createPdfCache`, playwright `x-e2e-con-ia` | ✅ 14-dic a371bfa0 + compose 4957e20; e2e LOCAL 113/0 (57 reutilizadas, 1 nueva) |
 | F3 | web: recepción (anónima, se detecta por la org e2e) y creador | ⏸ |
 | F4 | platform `/internal/{ocr,tts,transcribe}`: sin la señal no corren para los e2e (como Redactor); voz-humo de notaria igual | ⏸ |
 | F5 | Redactor pasa a usar ai-core (lo hace la sesión Redactor) | ⏸ |
-| F6 | TEST: apps.json `IA_GRABADA_GCS` stg por app, e2e en 3 tandas midiendo con Rendimiento | ⏸ |
+| F6 | TEST: apps.json `IA_GRABADA_GCS` stg por app, e2e en 3 tandas midiendo con Rendimiento | ✅ 14-dic consultor (platform 0212bd5, rev. test 00797-w25): tanda 1 111/0, 54 grabadas + 3 reutilizadas, 332 s; tanda 2 111/0, 57 reutilizadas, 0 nuevas, 152 s; Monitoring 18:40–18:45Z: 2 llamadas a Gemini en todo el proyecto. PROD sin IA_GRABADA_* (00624-vlr). Resto de apps según F3/F4 |
