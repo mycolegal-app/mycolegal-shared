@@ -1,5 +1,14 @@
 # mycolegal-sharedlib — Changelog
 
+## 0.12.74 — db: un cliente Prisma por proceso también en producción y application_name por app (2026-12-14)
+
+- `prisma` se guarda siempre en `globalThis` (antes solo fuera de producción). Next mete `db.ts` en cada chunk que lo
+  usa (6–16 copias por app) y en producción cada copia creaba su propio cliente y su propio pool: `connection_limit`
+  valía por copia, no por instancia. Hallazgo de la sesión Redactor (PLAN_TECNICO_PRISMA_7 · P2b).
+- `urlConNombreDeApp(url, nombre?)`: añade `application_name` a la URL (`APP_NAME` o `K_SERVICE` de Cloud Run) para
+  contar conexiones por app en `pg_stat_activity`. El cliente se crea con `datasourceUrl` = `DATABASE_URL` + ese nombre;
+  sin nombre, igual que antes. Sin cambios de secretos.
+
 ## (sin publicar) — motor-aranceles: hechos del caso y reglas condicionales (2026-11-28)
 
 Las reglas que el catálogo tenía sólo en las notas («si es vivienda, −25 %») pasan a poder ser datos:

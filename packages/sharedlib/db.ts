@@ -1,22 +1,32 @@
-// @mycolegal-app/sharedlib/db — singleton de PrismaClient compartido por las 10
-// apps de usuario final (bloque byte-idéntico extraído de cada `src/lib/db.ts`).
-//
-// El patrón globalThis evita agotar el pool de conexiones en dev (HMR recrea
-// módulos): se cachea la instancia en `globalThis` fuera de producción.
-//
-// `@prisma/client` es peerDependency OPCIONAL: en runtime resuelve al cliente
-// generado por la app consumidora (cada app tiene su propio mirror del schema
-// canónico de mycolegal-platform). Por eso aquí no se importa ningún tipo de
-// modelo concreto.
-//
-// `withOrgScope` (la extensión multi-tenant) NO se extrae: diverge entre apps
-// — la variante "smart" filtra por `Prisma.dmmf` los modelos que realmente
-// tienen columna `orgId`, mientras otras la inyectan en todos. Cada app la
-// mantiene local sobre este `prisma`.
 import { PrismaClient } from '@prisma/client';
 
-const globalForPrisma = globalThis as unknown as { prisma: PrismaClient };
+/**
+ * Cliente Prisma de la app: UNO por proceso (PLAN_TECNICO_PRISMA_7 · P2b, 14-dic).
+ *
+ * Next mete este módulo en cada chunk que lo usa (6–16 copias por app). Antes el cliente solo se guardaba en
+ * `globalThis` fuera de producción, así que en producción cada copia creaba su propio cliente y su propio pool, y
+ * `connection_limit` valía por copia y no por instancia (LOCAL: legifirma 21 conexiones con límite 10). Ahora se
+ * guarda siempre: todas las copias del proceso comparten un cliente y un pool.
+ */
+const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
-export const prisma = globalForPrisma.prisma || new PrismaClient();
+/**
+ * Añade `application_name` a la URL de Postgres para contar conexiones por app en `pg_stat_activity`. El nombre es el
+ * servicio de Cloud Run (`K_SERVICE`, lo pone Cloud Run) o `APP_NAME` si se define; sin ninguno, la URL no cambia.
+ * Se añade como texto, sin reconstruir la URL: `URLSearchParams` codificaría el `host=/cloudsql/…` del socket.
+ */
+export function urlConNombreDeApp(
+  url: string | undefined,
+  nombre: string | undefined = process.env.APP_NAME || process.env.K_SERVICE,
+): string | undefined {
+  if (!url || !nombre || /[?&]application_name=/.test(url)) return url;
+  return `${url}${url.includes('?') ? '&' : '?'}application_name=${encodeURIComponent(nombre)}`;
+}
 
-if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = prisma;
+function crearCliente(): PrismaClient {
+  const url = urlConNombreDeApp(process.env.DATABASE_URL);
+  return url ? new PrismaClient({ datasourceUrl: url }) : new PrismaClient();
+}
+
+export const prisma: PrismaClient = globalForPrisma.prisma ?? crearCliente();
+globalForPrisma.prisma = prisma;
