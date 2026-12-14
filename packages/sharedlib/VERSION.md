@@ -1,5 +1,13 @@
 # mycolegal-sharedlib — Changelog
 
+## 0.12.75 — vertex: interceptor de IA grabada para los e2e (2026-12-14)
+
+- `vertexRequest` consulta un interceptor (`registrarInterceptorIa`, guardado en `globalThis` porque Next copia
+  sharedlib en cada chunk) en los POST con cuerpo que no son streaming ni `cachedContents`. En modo `grabada`
+  devuelve la grabación, anota sus tokens y no pide credenciales. En `grabar` o `grabada` sin acierto, va a Vertex y
+  graba. **Sin interceptor no cambia nada.** La lógica (y la instalación) está en `@mycolegal-app/ai-core/ia-grabada`.
+- `modoIaGrabada()`: el modo de la petición en curso, para lo que el transporte no ve (streaming, cachés de contexto).
+
 ## 0.12.74 — db: un cliente Prisma por proceso también en producción y application_name por app (2026-12-14)
 
 - `prisma` se guarda siempre en `globalThis` (antes solo fuera de producción). Next mete `db.ts` en cada chunk que lo

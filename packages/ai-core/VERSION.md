@@ -1,5 +1,13 @@
 # @mycolegal-app/ai-core
 
+## 0.1.12 — 14-dic-2026
+
+`./ia-grabada`: respuestas de IA grabadas para los e2e, compartidas por la flota. Es la lógica que Redactor validó en
+TEST (833ad49), sin nada propio de ninguna app. Cada app llama a `crearIaGrabada({ leerContexto })` y a `.instalar()`
+al arrancar, y desde ahí `vertexRequest` consulta el interceptor. **Inerte sin almacén** (`IA_GRABADA_DIR` /
+`IA_GRABADA_GCS`), es decir, en PROD. Necesita **sharedlib ≥ 0.12.75** (`registrarInterceptorIa`); el resto de ai-core
+sigue funcionando con cualquier 0.12. Plan: `PLAN_TECNICO_IA_GRABADA_COMPARTIDA.md`.
+
 ## (sin publicar) — 14-nov-2026
 
 Retirado `conversarConHerramientas` (`src/agente.ts`, su test y el subpath `./agente`): ninguna app lo usaba. Redactor tiene su propio bucle (`src/lib/mycobot/agente.ts`, con respuesta anticipada y última vuelta sin herramientas al agotar el tope) y Consultor el suyo (`generateWithTools` en `src/lib/resoluciones/vertex.ts`). Se decidió (Carles, 14-nov) no unificarlos: el de Consultor sostiene todas las respuestas de MycoBot y cada petición a Vertex debe quedar idéntica. La copia de aquí divergía y confundía.

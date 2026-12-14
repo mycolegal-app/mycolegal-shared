@@ -82,6 +82,47 @@ function modelDeUrl(url: string | undefined): string | null {
 }
 
 /**
+ * RESPUESTAS DE IA GRABADAS para los e2e (14-dic-2026; la lógica está en `@mycolegal-app/ai-core/ia-grabada`).
+ *
+ * El transporte solo pregunta a un interceptor que cada app instala al arrancar. Sin interceptor (PROD, o una app
+ * que no lo instala) no cambia nada. Se guarda en `globalThis` y no en el ámbito del módulo porque Next copia
+ * sharedlib en cada chunk: un registro del módulo no lo verían las demás copias (la misma lección que el pool de
+ * Prisma en P2b).
+ *
+ * Modos: `real` (Gemini, sin tocar grabaciones), `grabar` (Gemini y se regraba) y `grabada` (la grabación; si no la
+ * hay, Gemini y se graba).
+ */
+export type ModoIa = 'real' | 'grabar' | 'grabada';
+export interface InterceptorIa {
+  modo(): Promise<ModoIa>;
+  clave(model: string, cuerpo: unknown): string;
+  leer(clave: string): Promise<unknown | null>;
+  guardar(clave: string, model: string, respuesta: unknown, cuerpo: unknown): Promise<void>;
+}
+const CLAVE_INTERCEPTOR = Symbol.for('mycolegal.iaGrabada.interceptor');
+type ConInterceptor = { [CLAVE_INTERCEPTOR]?: InterceptorIa };
+
+/** Lo instala la app al arrancar (`instrumentation`), solo si hay almacén de grabaciones. */
+export function registrarInterceptorIa(i: InterceptorIa | null): void {
+  (globalThis as ConInterceptor)[CLAVE_INTERCEPTOR] = i ?? undefined;
+}
+export function interceptorIa(): InterceptorIa | null {
+  return (globalThis as ConInterceptor)[CLAVE_INTERCEPTOR] ?? null;
+}
+/** El modo de la petición en curso; `real` sin interceptor. Para lo que el transporte no ve (streaming, cachés). */
+export async function modoIaGrabada(): Promise<ModoIa> {
+  const i = interceptorIa();
+  return i ? i.modo() : 'real';
+}
+
+// Lo que el transporte puede grabar: un POST con cuerpo JSON que no es streaming ni crea una caché de contexto (el
+// nombre de la caché cambia en cada ejecución; en modo e2e las cachés no se crean, ver `modoIaGrabada`).
+function grabable(config: { url?: unknown; method?: unknown; data?: unknown; responseType?: unknown }): boolean {
+  return String(config.method ?? 'GET').toUpperCase() === 'POST' && config.data != null
+    && config.responseType !== 'stream' && !String(config.url ?? '').includes('/cachedContents');
+}
+
+/**
  * Techo por INTENTO cuando el llamante no pone el suyo. No es un número fino: es la
  * red que impide que una llamada se quede colgada para siempre (ver `vertexRequest`).
  * Los caminos con forma conocida —el chat, que debe caber en el timeout de Cloud
@@ -130,8 +171,19 @@ export async function vertexRequest<T>(
   const attempts = opts.attempts ?? 3;
   const baseDelayMs = opts.baseDelayMs ?? 400;
   const timeoutMs = opts.timeoutMs ?? TIMEOUT_POR_INTENTO_MS;
-  const client = await getClient();
   const model = modelDeUrl(typeof config.url === 'string' ? config.url : undefined);
+  // e2e: la respuesta grabada (antes de pedir credenciales: reutilizar no las necesita); si no la hay (o es el pase con IA), Gemini y se graba (ver `InterceptorIa`).
+  const ia = grabable(config) ? interceptorIa() : null;
+  const modoIa = ia ? await ia.modo() : 'real';
+  const claveIa = ia && modoIa !== 'real' ? ia.clave(model ?? String(config.url), config.data) : null;
+  if (ia && claveIa && modoIa === 'grabada') {
+    const grabada = await ia.leer(claveIa);
+    if (grabada) {
+      if (model) recordLlmCall({ model, ...vertexUsage(grabada) });
+      return { data: grabada as T };
+    }
+  }
+  const client = await getClient();
   const t0 = Date.now();
   const restante = () => (opts.deadlineMs ? opts.deadlineMs - (Date.now() - t0) : Infinity);
   let lastErr: unknown;
@@ -153,6 +205,7 @@ export async function vertexRequest<T>(
           model, intentos: attempt, ms, techo, ...vertexUsage(res.data), pensando: u?.thoughtsTokenCount ?? 0,
         }));
       }
+      if (ia && claveIa) await ia.guardar(claveIa, model ?? String(config.url), res.data, config.data);
       return res;
     } catch (err) {
       lastErr = err;

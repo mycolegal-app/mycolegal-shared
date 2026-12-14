@@ -24,6 +24,11 @@
       "types": "./src/contingencia.ts",
       "import": "./src/contingencia.ts",
       "default": "./src/contingencia.ts"
+    },
+    "./ia-grabada": {
+      "types": "./src/ia-grabada.ts",
+      "import": "./src/ia-grabada.ts",
+      "default": "./src/ia-grabada.ts"
     }
   },
   "files": [
