@@ -1,6 +1,6 @@
 # PLAN TÉCNICO — IA grabada compartida para los e2e (ai-core + sharedlib)
 
-> Estado: **⏳ F1 en curso (14-dic-2026, B&F).** Encargo de Carles («la IA grabada debería estar en ai-core»), con el
+> Estado: **⏳ F1 ✅ publicada (sharedlib 0.12.75, ai-core 0.1.12); F2 consultor commiteada (a371bfa0), pendiente de e2e LOCAL (14-dic-2026, B&F).** Encargo de Carles («la IA grabada debería estar en ai-core»), con el
 > visto bueno de Rendimiento después de validar el diseño de Redactor en TEST (833ad49: 3 tandas, 0 fallidos, 0
 > «sin-contexto»; las llamadas a Gemini bajaron de 323 a 258 y luego a 55). LOCAL → TEST lo coordina Rendimiento; TEST
 > y PROD necesitan el OK de Carles en el chat de B&F.
@@ -34,8 +34,8 @@ La clave es el sha256 de (modelo, cuerpo), quitando antes lo que cambia entre pa
 
 | Fase | Qué | Estado |
 |---|---|---|
-| F1 | ai-core 0.1.12 `ia-grabada` + sharedlib 0.12.75 con el interceptor, con tests | ⏳ 14-dic |
-| F2 | consultor: registro en `instrumentation`, `vertex-stream`, `createPdfCache`, playwright `x-e2e-con-ia` | ⏸ |
+| F1 | ai-core 0.1.12 `ia-grabada` + sharedlib 0.12.75 con el interceptor, con tests | ✅ 14-dic, publicados (b0a19b5) |
+| F2 | consultor: registro en `instrumentation`, `vertex-stream`, `createPdfCache`, playwright `x-e2e-con-ia` | ⏳ 14-dic a371bfa0 + compose 4957e20; falta e2e LOCAL ×2 |
 | F3 | web: recepción (anónima, se detecta por la org e2e) y creador | ⏸ |
 | F4 | platform `/internal/{ocr,tts,transcribe}`: sin la señal no corren para los e2e (como Redactor); voz-humo de notaria igual | ⏸ |
 | F5 | Redactor pasa a usar ai-core (lo hace la sesión Redactor) | ⏸ |
