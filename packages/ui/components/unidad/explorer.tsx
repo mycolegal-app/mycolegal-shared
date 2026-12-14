@@ -172,6 +172,8 @@ export interface UnidadExplorerProps {
   /** Título/raíz a mostrar (por defecto la Unidad de red). */
   title?: string;
   subtitle?: string;
+  /** Carpeta en la que abrir (p. ej. la del expediente desde Notaría, `/unidad?carpeta=<id>`, #1148). */
+  initialParentId?: string | null;
 }
 
 export function UnidadExplorer({
@@ -180,9 +182,10 @@ export function UnidadExplorer({
   basePath = "/api/unidad",
   title,
   subtitle,
+  initialParentId = null,
 }: UnidadExplorerProps = {}) {
   const { t } = useI18n();
-  const [parentId, setParentId] = useState<string | null>(null);
+  const [parentId, setParentId] = useState<string | null>(initialParentId);
   const [data, setData] = useState<ListResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
