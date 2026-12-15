@@ -1,5 +1,15 @@
 # @mycolegal-app/requisitos-core
 
+## 0.3.29 (sin publicar) — comparar con OTRO dato × factor (15-dic-2026)
+
+RDL 29/2026, art. 1 (el precio de una adquisición no baja del 70 % del valor de tasación de mercado). El `valor` de una
+condición puede ser una referencia a otro dato: `{ "fact": "ACTO.PRECIO", "op": "GTE", "valor": { "fact":
+"OBJETO.VALOR_TASACION_MERCADO", "factor": 0.7 } }` (factor 1 si no viene; `dato` vale como `fact`). Genérico: GT, GTE, LT,
+LTE, EQ (al céntimo) y NE, en números (también «250.000,50»). El otro dato se lee del acto, del mismo bien o interviniente si
+es de su ámbito, o del bien/interviniente del acto (el fijado, si lo hay). Si falta cualquiera de los dos, la condición no se
+sabe y se pregunta lo que falta: nunca un «cumple» por defecto. Varios bienes con valores distintos: no se sabe. Va en
+`valor` para pasar tal cual por la carga del catálogo y `requisitos-repo` de sharedlib. `tests/referencia-dato.test.ts`.
+
 ## 0.3.24 — 25-nov-2026
 
 Una regla POR_SUJETO / POR_OBJETO que no se cumple para NINGUNO de los suyos (su papel y su tipo) no aplica: se descarta,

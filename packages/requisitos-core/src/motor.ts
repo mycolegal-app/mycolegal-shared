@@ -232,6 +232,8 @@ export const NO_APLICA = 'NO_APLICA';
 
 function comparar(op: string, valor: unknown, esperado: unknown): Ternario {
   if (valor === undefined) return null;
+  // Una referencia a otro dato sólo se resuelve en `evaluar` (con los hechos); aquí no se sabe.
+  if (esReferenciaDato(esperado)) return null;
   if (valor === NO_APLICA) return false;
   const lista = Array.isArray(esperado) ? esperado : [esperado];
   switch (op) {
@@ -257,6 +259,58 @@ function comparar(op: string, valor: unknown, esperado: unknown): Ternario {
     // sabe: devolver `false` escondería la regla y `true` la impondría. UNKNOWN la deja
     // pendiente, que es lo honesto.
     case 'IS_A': return null;
+    default: return null;
+  }
+}
+
+/**
+ * COMPARAR CON OTRO DATO (0.3.29, 15-dic-2026; RDL 29/2026 art. 1: el precio no baja del 70 % de la tasación). El
+ * `valor` de una condición puede ser una referencia a otro dato, multiplicado por un factor:
+ *   `{ "fact": "ACTO.PRECIO", "op": "GTE", "valor": { "fact": "OBJETO.VALOR_TASACION_MERCADO", "factor": 0.7 } }`
+ * (`dato` vale igual que `fact` dentro de la referencia). Va en `valor` y no en un campo nuevo para que pase tal cual
+ * por las cargas del catálogo y el repositorio de sharedlib, sin publicar nada más.
+ * Sólo con GT, GTE, LT, LTE, EQ y NE, y en números (también «250.000,50»). El otro dato se lee del acto, del mismo
+ * interviniente o bien si es de su ámbito, o del único bien/interviniente que lo tiene (con la instancia fijada, de
+ * ésa). Si falta cualquiera de los dos, la condición NO SE SABE y se pregunta lo que falta: nunca un «cumple» por
+ * defecto. Varios bienes con valores distintos: tampoco se sabe (no hay un único «el valor de tasación»).
+ */
+export interface ReferenciaDato { dato?: string; fact?: string; factor?: number }
+
+export function esReferenciaDato(v: unknown): v is ReferenciaDato {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
+  const r = v as { dato?: unknown; fact?: unknown };
+  return typeof r.dato === 'string' || typeof r.fact === 'string';
+}
+
+/** El dato al que apunta una referencia. */
+const datoDe = (r: ReferenciaDato): string => (r.fact ?? r.dato) as string;
+
+/** Un importe como número: 250000, «250000.5», «250.000,50». Lo que no es un número, `null`. */
+export function aNumero(v: unknown): number | null {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v !== 'string') return null;
+  let t = v.trim().replace(/\s|€/g, '');
+  if (!t) return null;
+  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** La comparación con un dato de referencia ya leído (`otro` = su valor × factor). */
+function compararConDato(op: string, valor: unknown, otro: number): Ternario {
+  if (valor === undefined) return null;
+  if (valor === NO_APLICA) return false;
+  const n = aNumero(valor);
+  if (n === null) return null;
+  switch (op) {
+    case 'GT': return n > otro;
+    case 'GTE': return n >= otro;
+    case 'LT': return n < otro;
+    case 'LTE': return n <= otro;
+    // Importes: al céntimo.
+    case 'EQ': return Math.abs(n - otro) < 0.005;
+    case 'NE': return Math.abs(n - otro) >= 0.005;
     default: return null;
   }
 }
@@ -374,6 +428,47 @@ export function evaluar(
     return presunciones[fact];
   };
 
+  /**
+   * El otro dato de una condición con referencia (`esReferenciaDato`), × factor. `undefined` = falta (se pregunta
+   * el dato referenciado); `null` = no se puede saber (varios valores, o no es un número).
+   */
+  const leerReferencia = (ref: ReferenciaDato, propio?: { ambito: string; hechos: Record<string, unknown> }): number | null | undefined => {
+    const ambitoRef = ambitoDe(datoDe(ref));
+    const nombreRef = datoDe(ref).split('.').slice(1).join('.');
+    let v: unknown;
+    if (propio && propio.ambito === ambitoRef) v = conPresuncion(datoDe(ref), propio.hechos[nombreRef]);
+    else if (ambitoRef === 'ACTO') v = conPresuncion(datoDe(ref), hechos.acto?.[nombreRef]);
+    else {
+      let lista: { id: string; hechos: Record<string, unknown> }[] = ambitoRef === 'SUJETO' ? (hechos.sujetos ?? []) : (hechos.objetos ?? []);
+      const fijo = ambitoRef === 'SUJETO' ? fijar.sujetoId : fijar.objetoId;
+      if (fijo && lista.some((x) => x.id === fijo)) lista = lista.filter((x) => x.id === fijo);
+      if (lista.length === 0) v = conPresuncion(datoDe(ref), undefined);
+      else {
+        const valores = lista.map((x) => x.hechos[nombreRef]);
+        if (valores.some((x) => x === undefined || x === null || x === '')) return undefined;
+        const nums = valores.map(aNumero);
+        if (nums.some((x) => x === null) || new Set(nums).size > 1) return null;
+        v = nums[0];
+      }
+    }
+    if (v === undefined || v === null || v === '') return undefined;
+    const n = aNumero(v);
+    return n === null ? null : n * (typeof ref.factor === 'number' ? ref.factor : 1);
+  };
+  /** `comparar`, o con el otro dato si la condición lo referencia; lo que falta de él, a `faltaRef`. */
+  let faltaRef: string | null = null;
+  const compararCond = (c: Cond, valor: unknown, propio?: { ambito: string; hechos: Record<string, unknown> }): Ternario => {
+    if (!esReferenciaDato(c.valor)) return comparar(c.operador, valor, c.valor);
+    const otro = leerReferencia(c.valor, propio);
+    if (otro === undefined) {
+      if (valor === NO_APLICA) return false;
+      faltaRef = datoDe(c.valor);
+      return null;
+    }
+    if (otro === null) return valor === NO_APLICA ? false : null;
+    return compararConDato(c.operador, valor, otro);
+  };
+
   const porGrupo = new Map<number, Cond[]>();
   for (const c of condiciones) {
     const g = porGrupo.get(c.grupo) ?? [];
@@ -395,7 +490,8 @@ export function evaluar(
       const nombre = c.fact.split('.').slice(1).join('.');
       let v: Ternario;
       if (ambito === 'ACTO') {
-        v = comparar(c.operador, conPresuncion(c.fact, hechos.acto?.[nombre]), c.valor);
+        faltaRef = null;
+        v = compararCond(c, conPresuncion(c.fact, hechos.acto?.[nombre]));
       } else {
         // Sujetos y objetos: basta que UNO haga match. Con `scopeRolCodigo` se acota a
         // los que tienen ese rol -«casado, pero el VENDEDOR»-.
@@ -442,13 +538,19 @@ export function evaluar(
           // del 14-nov-2026: las tarjetas del régimen salían antes que las del estado civil).
           const ex = existePara(existencias, c.fact, {}, presunciones);
           const pend = Array.isArray(ex) && existencias.get(c.fact)?.preguntable && !(c.fact in presunciones) ? ex : null;
-          v = ex === false ? false : comparar(c.operador, conPresuncion(c.fact, undefined), c.valor);
-          if (v === null) for (const f of pend ?? [c.fact]) { faltan.add(f); faltanPorRol.add(`${f}@${c.scopeRolCodigo ?? ''}`); }
+          faltaRef = null;
+          v = ex === false ? false : compararCond(c, conPresuncion(c.fact, undefined), { ambito, hechos: {} });
+          // Si lo que falta es el otro dato (y éste se sabe), se pregunta ése.
+          const valorPropio = conPresuncion(c.fact, undefined);
+          if (v === null) for (const f of pend ?? (faltaRef && valorPropio !== undefined ? [faltaRef] : [c.fact, ...(faltaRef ? [faltaRef] : [])])) { faltan.add(f); faltanPorRol.add(`${f}@${c.scopeRolCodigo ?? ''}`); }
         } else {
           const porCand = cands.map((x) => {
             pendiente = null;
-            const r = comparar(c.operador, conPresuncion(c.fact, leer(x)), c.valor);
-            return { r, pend: r === null ? pendiente as string[] | null : null };
+            faltaRef = null;
+            const propio = conPresuncion(c.fact, leer(x));
+            const r = compararCond(c, propio, { ambito, hechos: x.hechos });
+            const delOtro: string[] | null = r === null && faltaRef ? (propio === undefined ? [c.fact, faltaRef] : [faltaRef]) : null;
+            return { r, pend: r === null ? (pendiente as string[] | null) ?? delOtro : null };
           });
           v = porCand.reduce<Ternario>((a, b) => o(a, b.r), false);
           if (v === null) cands.forEach((x, i) => {
@@ -465,8 +567,11 @@ export function evaluar(
         }
       }
       if (v === null && ambito === 'ACTO') {
-        faltan.add(c.fact);
-        faltanPorRol.add(`${c.fact}@${c.scopeRolCodigo ?? ''}`);
+        const propioActo = conPresuncion(c.fact, hechos.acto?.[nombre]);
+        for (const f of faltaRef && propioActo !== undefined ? [faltaRef] : [c.fact, ...(faltaRef ? [faltaRef] : [])]) {
+          faltan.add(f);
+          faltanPorRol.add(`${f}@${c.scopeRolCodigo ?? ''}`);
+        }
       }
       acum = y(acum, v);
     }
