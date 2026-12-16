@@ -541,7 +541,9 @@ export function evaluar(
           faltaRef = null;
           v = ex === false ? false : compararCond(c, conPresuncion(c.fact, undefined), { ambito, hechos: {} });
           // Si lo que falta es el otro dato (y éste se sabe), se pregunta ése.
-          const valorPropio = conPresuncion(c.fact, undefined);
+          // Lectura SIN anotar la presunción (0.3.30): `conPresuncion` la marca como usada y, con `ex === false`, la
+          // condición ya está decidida sin ella; anotarla llenaba `porPresuncion` (traza) sin cambiar el resultado.
+          const valorPropio = c.fact in presunciones ? presunciones[c.fact] : undefined;
           if (v === null) for (const f of pend ?? (faltaRef && valorPropio !== undefined ? [faltaRef] : [c.fact, ...(faltaRef ? [faltaRef] : [])])) { faltan.add(f); faltanPorRol.add(`${f}@${c.scopeRolCodigo ?? ''}`); }
         } else {
           const porCand = cands.map((x) => {

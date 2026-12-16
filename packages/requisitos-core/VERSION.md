@@ -1,6 +1,13 @@
 # @mycolegal-app/requisitos-core
 
-## 0.3.29 (sin publicar) — comparar con OTRO dato × factor (15-dic-2026)
+## 0.3.30 — 16-dic-2026
+
+Arreglo de la 0.3.29: en la rama «sin candidatos» (no hay interviniente ni bien del ámbito), el valor propio del dato se
+lee de las presunciones SIN anotarlo en `presumidos`. Antes la traza `porPresuncion` marcaba como presumido un dato que no
+decidió nada (efecto colateral visto por Catálogo en la regresión del 1.3.46). `tests/referencia-dato.test.ts`, «traza de
+presunciones sin candidatos».
+
+## 0.3.29 — comparar con OTRO dato × factor (15-dic-2026)
 
 RDL 29/2026, art. 1 (el precio de una adquisición no baja del 70 % del valor de tasación de mercado). El `valor` de una
 condición puede ser una referencia a otro dato: `{ "fact": "ACTO.PRECIO", "op": "GTE", "valor": { "fact":

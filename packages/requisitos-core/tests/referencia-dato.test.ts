@@ -84,3 +84,19 @@ describe('condición contra otro dato × factor', () => {
       .toEqual([5, 1234567.89, 1234, 1234.5, 12, null, null]);
   });
 });
+
+// 0.3.30 (16-dic-2026, regresión de Catálogo): en 0.3.29 la rama «sin candidatos» leía el valor propio con
+// `conPresuncion` aunque el dato no existiera (ex === false) y lo anotaba como presumido: GLOBAL-R151 salía «decidido
+// por presunción [SUJETO.MODO_ACTUACION_REPRESENTANTE]» en 290 actos sin cambiar el resultado.
+describe('traza de presunciones sin candidatos', () => {
+  it('un dato que no existe no cuenta como decidido por presunción', () => {
+    const conds: Cond[] = [{ fact: 'SUJETO.MODO_ACTUACION_REPRESENTANTE', operador: 'EQ', valor: 'MANDATO_VERBAL', scopeRolCodigo: null, grupo: 0 }];
+    const existencias = new Map([['SUJETO.MODO_ACTUACION_REPRESENTANTE', {
+      si: [{ fact: 'SUJETO.ES_REPRESENTANTE', op: 'EQ', valor: true }] as never, preguntable: false,
+    }]]);
+    const pres = { 'SUJETO.MODO_ACTUACION_REPRESENTANTE': 'ACREDITADA', 'SUJETO.ES_REPRESENTANTE': false };
+    const r = evaluar(conds, { acto: {}, sujetos: [], objetos: [] }, ambitoDe, pres, undefined, undefined, {}, undefined, existencias);
+    expect(r.valor).toBe(false);
+    expect(r.presumidos).toEqual([]);
+  });
+});
