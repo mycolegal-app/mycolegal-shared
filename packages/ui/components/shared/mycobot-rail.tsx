@@ -994,7 +994,8 @@ export function MycoBotRail({
   const ask = useCallback(
     // #34 — `cid` explícito: quien acaba de adjuntar documentos a una conversación
     // recién creada pregunta antes de que el estado `conversacionId` se refresque.
-    async (pregunta: string, cid?: string | null) => {
+    // #1166 — `opciones.continuar`: el «Continuar» de una respuesta cortada por su longitud.
+    async (pregunta: string, cid?: string | null, opciones?: { continuar?: boolean }) => {
       let convId = cid ?? conversacionId;
       const q = pregunta.trim();
       if (!q || loading) return;
@@ -1119,6 +1120,8 @@ export function MycoBotRail({
             skillId: activeSkillId ?? undefined,
             // F6 de categorías de modelo: nivel elegido (normal / razonamiento / profundo).
             nivel,
+            // #1166 — seguir exactamente donde se cortó la respuesta anterior.
+            ...(opciones?.continuar ? { continuar: true } : {}),
           }),
         });
 
@@ -2416,6 +2419,33 @@ export function MycoBotRail({
                           por este usuario; al resto el propio texto ya les dice
                           que avisen a quien administra la cuenta. */}
                       {m.sinCreditos && <SinCreditos message="" />}
+                      {/* #1166 — la respuesta se cortó por su longitud: se dice, y en la última
+                          respuesta se ofrece seguir exactamente donde se quedó. */}
+                      {m.role === "bot" && !m.error && m.trace?.respuestaCortada && (
+                        <div
+                          className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-2 text-[12px] text-amber-800"
+                          data-respuesta-cortada={m.trace.respuestaCortada.motivo}
+                        >
+                          <p>
+                            {t(
+                              m.trace.respuestaCortada.motivo === "TIEMPO"
+                                ? "ui.mycobot.respuestaCortadaTiempo"
+                                : "ui.mycobot.respuestaCortada",
+                            )}
+                          </p>
+                          {i === messages.length - 1 && (
+                            <button
+                              type="button"
+                              disabled={loading}
+                              onClick={() => void ask(t("ui.mycobot.continuarPregunta"), null, { continuar: true })}
+                              className="mt-1.5 rounded border border-amber-300 bg-white px-2 py-0.5 text-[12px] font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50"
+                              data-continuar
+                            >
+                              {t("ui.mycobot.continuar")}
+                            </button>
+                          )}
+                        </div>
+                      )}
                       {m.role === "bot" && m.modeloReserva && (
                         <p className="mt-1.5 text-[11px] text-amber-700" data-modelo-reserva>{t("ui.mycobot.modeloReserva")}</p>
                       )}

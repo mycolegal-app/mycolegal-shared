@@ -29,6 +29,11 @@ export interface AiTrace {
   contexto: string[];
   fuentes: number;
   generadoEn: string;
+  /**
+   * #1166 — MycoBot: la respuesta se cortó por su longitud (`MAX_TOKENS`) o por el tiempo
+   * (`TIEMPO`); el rail avisa y ofrece «Continuar». `cola` = final literal (lo usa el servidor).
+   */
+  respuestaCortada?: { motivo: string; cola?: string } | null;
 }
 
 export interface AiBadgeProps {

@@ -49,12 +49,55 @@ export function markdownATextoPlano(md: string): string {
 }
 
 /**
- * Copia al portapapeles en HTML (con el mismo render que se usa al imprimir) y en
- * texto plano. Si el navegador no tiene `ClipboardItem` (o lo rechaza), copia solo
- * el texto. Lanza si el portapapeles no está disponible.
+ * HTML que se copia: el mismo render que se usa al imprimir, con `meta charset` para que Word
+ * no confunda las tildes.
+ */
+export function htmlParaCopiar(markdown: string): string {
+  return `<meta charset="utf-8"><div>${renderMarkdown(markdown)}</div>`;
+}
+
+/**
+ * #1167 — Copia SÍNCRONA por el evento `copy`, el mismo camino que Ctrl+C sobre una selección
+ * (que es lo que le funcionó al notario al seleccionar a mano). Pone a la vez el HTML y el texto
+ * plano, enteros, sin pasar por permisos ni por la API asíncrona. `false` si el navegador no lo
+ * deja (sin `execCommand`, o no ha disparado el evento): entonces se prueba la API asíncrona.
+ *
+ * Tiene que llamarse dentro del clic y antes de cualquier `await`: fuera del gesto del usuario
+ * el navegador no copia.
+ */
+export function copiarConEvento(html: string, textoPlano: string): boolean {
+  if (typeof document === "undefined" || typeof document.execCommand !== "function") return false;
+  let puesto = false;
+  const alCopiar = (e: ClipboardEvent) => {
+    if (!e.clipboardData) return;
+    e.clipboardData.setData("text/html", html);
+    e.clipboardData.setData("text/plain", textoPlano);
+    e.preventDefault();
+    puesto = true;
+  };
+  document.addEventListener("copy", alCopiar, true);
+  try {
+    return document.execCommand("copy") && puesto;
+  } catch {
+    return false;
+  } finally {
+    document.removeEventListener("copy", alCopiar, true);
+  }
+}
+
+/**
+ * Copia al portapapeles la respuesta ENTERA en HTML (Word la pega con formato) y en texto plano.
+ * El texto llega completo, mida lo que mida: se copia del texto de la respuesta, no de lo que
+ * se ve en pantalla.
+ *
+ * Orden (#1167): 1) evento `copy` síncrono (como Ctrl+C); 2) `ClipboardItem` con HTML y texto;
+ * 3) solo texto. El paso 1 va primero porque es síncrono: la API asíncrona, si rechaza el HTML,
+ * caía a `writeText` DESPUÉS de un `await`, y Safari ya no lo deja copiar fuera del gesto.
+ * Lanza si el portapapeles no está disponible.
  */
 export async function copiarHtmlYTexto(markdown: string, textoPlano: string): Promise<void> {
-  const html = `<meta charset="utf-8"><div>${renderMarkdown(markdown)}</div>`;
+  const html = htmlParaCopiar(markdown);
+  if (copiarConEvento(html, textoPlano)) return;
   if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
     try {
       await navigator.clipboard.write([

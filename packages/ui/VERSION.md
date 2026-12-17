@@ -5,6 +5,16 @@
 
 ---
 
+## 3.2.106 — MycoBot: aviso de respuesta cortada con «Continuar» y «Copiar» completo (2026-12-17)
+
+Type: **revision**
+
+- `MycobotRail`: si la respuesta llega cortada (`trace.respuestaCortada`, MAX_TOKENS o tiempo agotado), aviso ámbar
+  y botón «Continuar» en la última respuesta; envía `continuar: true`. También al recargar la conversación (#1166).
+- `mycobot-copiar`: copia síncrona por el evento `copy` (HTML + texto completos), después `ClipboardItem` y por
+  último `writeText`; antes el respaldo iba tras un `await` y Safari lo bloqueaba fuera del gesto (#1167).
+- `AiBadge`: tipo de traza con `respuestaCortada`. i18n cast/cat/gal/eus: 4 claves.
+
 ## 3.2.105 — Usuarios de una organización externa: roles propios en la invitación y en el modal (2026-12-17)
 
 Type: **revision**
