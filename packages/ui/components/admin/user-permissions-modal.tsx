@@ -306,7 +306,7 @@ export function UserPermissionsModal(props: UserPermissionsModalProps) {
   }
 
   async function handleResendInvitation() {
-    if (!user) return;
+    if (!user || resending) return;
     setResending(true);
     try {
       const res = await fetch(`${apiBase}/permissions/${user.authUserId}/resend-invitation`, {
@@ -327,7 +327,7 @@ export function UserPermissionsModal(props: UserPermissionsModalProps) {
     } catch (error) {
       console.error(error);
       toast({
-        title: t('ui.usersAdmin.toastResendInvitationError'),
+        title: apiErrorMessage(t, { code: 'NETWORK' }, t('ui.usersAdmin.toastResendInvitationError')),
         variant: 'destructive',
       });
     } finally {

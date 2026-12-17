@@ -5,6 +5,15 @@
 
 ---
 
+## 3.2.104 — Usuarios: «Reenviar invitación» en la fila de cada invitado (2026-12-17)
+
+Type: **revision**
+
+- `UsersAdminPanel`: botón «Reenviar invitación» en la columna Acciones de las filas con `authStatus === 'invited'`
+  (antes sólo dentro del lápiz de editar). Spinner y deshabilitado mientras envía; aviso «Invitación reenviada a
+  {email}» o el error con su motivo (encargo de Javier, 17-dic).
+- `UserPermissionsModal`: guarda contra el doble clic al reenviar y el error de red dice el motivo.
+
 ## 3.2.100 — MycoBot: temas en el selector de fuentes (#1131) (2026-12-04)
 
 Type: **revision**

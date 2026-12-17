@@ -19,7 +19,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Users, Lock, UserPlus, Trash2, Pencil, Ban, RotateCcw, UserCog } from 'lucide-react';
+import { Users, Lock, UserPlus, Trash2, Pencil, Ban, RotateCcw, UserCog, MailPlus, Loader2 } from 'lucide-react';
 
 import { DataTable } from '../shared/data-table';
 import { LoadingSpinner } from '../shared/loading-spinner';
@@ -184,6 +184,9 @@ export function UsersAdminPanel(props: UsersAdminPanelProps) {
   const [showSuspended, setShowSuspended] = useState(false);
   const [impersonateUser, setImpersonateUser] = useState<UserRow | null>(null);
   const [impersonatingId, setImpersonatingId] = useState<string | null>(null);
+  // Reenvío de invitación desde la propia fila (Javier, 17-dic: escondido en el
+  // lápiz no lo encontraba). authUserId de la fila que se está reenviando.
+  const [resendingId, setResendingId] = useState<string | null>(null);
   // Current actor identity, self-resolved from /api/auth/me so consumer pages
   // only need to flip `enableImpersonation`. Explicit props win when provided.
   const [actorAuthUserId, setActorAuthUserId] = useState<string | undefined>(undefined);
@@ -405,6 +408,41 @@ export function UsersAdminPanel(props: UsersAdminPanelProps) {
   }
 
   /**
+   * Reenvía la invitación a un usuario «invitado» desde la fila de la tabla.
+   * Mismo endpoint y mismos avisos que el botón del modal de editar
+   * (`UserPermissionsModal`); el botón queda deshabilitado mientras se envía.
+   */
+  async function handleResendInvitation(user: UserRow) {
+    if (resendingId) return;
+    setResendingId(user.authUserId);
+    try {
+      const res = await fetch(`${apiBase}/permissions/${user.authUserId}/resend-invitation`, {
+        method: 'POST',
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        toast({
+          title: apiErrorMessage(t, { status: res.status, code: err?.error?.code, message: err?.error?.message }, t('ui.usersAdmin.toastResendInvitationError')),
+          variant: 'destructive',
+        });
+        return;
+      }
+      toast({
+        title: t('ui.usersAdmin.toastInvitationResent', { email: user.email }),
+        variant: 'success',
+      });
+    } catch (error) {
+      console.error(error);
+      toast({
+        title: apiErrorMessage(t, { code: 'NETWORK' }, t('ui.usersAdmin.toastResendInvitationError')),
+        variant: 'destructive',
+      });
+    } finally {
+      setResendingId(null);
+    }
+  }
+
+  /**
    * Whether the "Impersonar" button should appear for a given row. Mirrors the
    * auth service rules so we don't offer an action that would 403:
    *  - feature must be enabled and an actor role known
@@ -606,6 +644,27 @@ export function UsersAdminPanel(props: UsersAdminPanelProps) {
                 aria-label={t('ui.impersonation.btn')}
               >
                 <UserCog className="h-3.5 w-3.5" />
+              </Button>
+            )}
+            {u.authStatus === 'invited' && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => handleResendInvitation(u)}
+                disabled={resendingId !== null}
+                className="h-7 px-2 text-xs text-sky-700 hover:text-sky-800 hover:bg-sky-50"
+                title={t('ui.usersAdmin.btnResendInvitation')}
+                aria-label={t('ui.usersAdmin.btnResendInvitation')}
+                aria-busy={resendingId === u.authUserId}
+              >
+                {resendingId === u.authUserId ? (
+                  <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+                ) : (
+                  <MailPlus className="h-3.5 w-3.5 mr-1" />
+                )}
+                {resendingId === u.authUserId
+                  ? t('ui.usersAdmin.btnResendingInvitation')
+                  : t('ui.usersAdmin.btnResendInvitation')}
               </Button>
             )}
             <Button
