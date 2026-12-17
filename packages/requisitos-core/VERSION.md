@@ -1,5 +1,14 @@
 # @mycolegal-app/requisitos-core
 
+## 0.3.31 — 17-dic-2026
+
+El TIPO de un interviniente deducido del NIF (B → SL, catálogo 1.3.25) lo ven los datos del acto que se derivan después
+(Catálogo, RDL 29/2026 en TEST: una S.L. compradora salía «Todos los adquirentes son personas físicas» si MycoBot no contestaba
+SUJETO.TIPO). En `derivarConDudas`, al derivar SUJETO.TIPO de un interviniente se pone también su `tipo`, que es de donde
+lo leen las condiciones (`leer`), con la misma regla que al cerrar: si no traía tipo, o traía uno más general. Y se derivan
+primero los datos de interviniente y después los del acto, sin depender del orden de las filas (`requisitos-repo` de
+sharedlib las ordena además por ámbito). `tests/derivados-por-sujeto.test.ts`, «TIPO deducido del NIF → dato del acto».
+
 ## 0.3.30 — 16-dic-2026
 
 Arreglo de la 0.3.29: en la rama «sin candidatos» (no hay interviniente ni bien del ámbito), el valor propio del dato se

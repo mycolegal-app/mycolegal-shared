@@ -246,7 +246,7 @@ export function crearRepositorioRequisitos(client: ClienteGolden): RepositorioRe
       let filas: { ambito: string; codigo: string; deriva: unknown }[];
       try {
         filas = await client.$queryRawUnsafe(
-          'SELECT "ambito", "codigo", "deriva" FROM "atributo_defs_global" WHERE "deriva" IS NOT NULL');
+          'SELECT "ambito", "codigo", "deriva" FROM "atributo_defs_global" WHERE "deriva" IS NOT NULL ORDER BY "ambito" DESC, "codigo"');
       } catch { return []; } // sin la columna: un entorno sin la migración `atributo_deriva`
       if (!filas.length) return [];
       // El tipo para el que existe cada dato de las condiciones, como en una condición de regla.

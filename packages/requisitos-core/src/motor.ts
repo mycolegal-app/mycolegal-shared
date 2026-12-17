@@ -754,6 +754,19 @@ interface DudaDerivado {
   faltanPorSujeto: string[];
 }
 
+/** El tipo deducido de un interviniente pasa a ser el suyo si no traía uno, o si traía uno más general
+ *  (PERSONA_JURIDICA y se deduce SL): el más concreto. Si no, null. */
+function tipoDeducido(
+  actual: string | null | undefined,
+  deducido: unknown,
+  esUn?: (tipo: string | null | undefined, exigido: string) => boolean,
+): string | null {
+  if (deducido === undefined || deducido === null || deducido === '') return null;
+  const d = String(deducido);
+  if (!actual) return d;
+  return d !== actual && !!esUn?.(d, actual) ? d : null;
+}
+
 function derivarConDudas(
   defs: DerivadoDef[],
   hechos: Hechos,
@@ -767,7 +780,11 @@ function derivarConDudas(
   // Los intervinientes, con lo que se les va derivando: un derivado puede salir de otro anterior en la lista.
   const sujetos = (hechos.sujetos ?? []).map((s) => ({ ...s, hechos: { ...s.hechos } }));
   const conSujetos = (): Hechos => ({ ...hechos, sujetos });
-  for (const d of defs) {
+  // Primero los de interviniente y después los del acto (0.3.31, 17-dic-2026): un dato del acto puede salir de uno
+  // del interviniente (ADQUIRENTE_ES_ENTIDAD de su TIPO deducido del NIF) y el orden de las filas no está garantizado.
+  // Dentro de cada ámbito se conserva el orden de la lista.
+  const orden = (d: DerivadoDef) => (ambitoDe(d.fact) === 'SUJETO' ? 0 : 1);
+  for (const d of [...defs].sort((a, b) => orden(a) - orden(b))) {
     // LOS DE INTERVINIENTE (0.3.19, con `porSujeto`): un valor por cada uno, con las condiciones de SUJETO mirando
     // sólo a ése (`fijar`). Lo contestado de esa persona manda. Sin dudas: lo que falta se pregunta de esa persona,
     // como cualquier dato suyo.
@@ -783,7 +800,15 @@ function derivarConDudas(
           if (r.valor === null) break;
           if (r.valor === true) {
             out.push({ fact: d.fact, valor: t.valor, porQue: t.porQue ?? null, sujetoId: s.id, ...(t.propone ? { propone: true } : {}) });
-            if (!t.propone) s.hechos[nombre] = t.valor;
+            if (!t.propone) {
+              s.hechos[nombre] = t.valor;
+              // Su TIPO deducido es también SU tipo, que es de donde lo leen las condiciones sobre SUJETO.TIPO (`leer`):
+              // sin esto, un dato del acto derivado después veía la presunción del caso (persona física) y no la S.L.
+              // del NIF (Catálogo, 17-dic-2026). Misma regla que al cerrar (`resolver`): si no traía tipo, o traía uno
+              // más general.
+              const tipo = d.fact === FACT_TIPO_SUJETO ? tipoDeducido(s.tipo, t.valor, ctx.esUn) : null;
+              if (tipo) s.tipo = tipo;
+            }
             break;
           }
         }
@@ -1038,7 +1063,7 @@ export async function resolverRequisitos(
       // papel con tipo (`aplicaPorSujeto`), si no traía uno: sin esto la certificación de junta de una S.L. no se pedía.
       const deducido = suyos.find((d) => d.fact === FACT_TIPO_SUJETO)?.valor;
       // También si traía uno más general (PERSONA_JURIDICA y se deduce SL): el más concreto.
-      const tipo = deducido && (!s.tipo || (String(deducido) !== s.tipo && esUn(String(deducido), s.tipo))) ? deducido : null;
+      const tipo = tipoDeducido(s.tipo, deducido, esUn);
       return { ...s, ...(tipo ? { tipo: String(tipo) } : {}), hechos: { ...Object.fromEntries(suyos.map((d) => [d.fact.split('.').slice(1).join('.'), d.valor])), ...s.hechos } };
     }) };
   }

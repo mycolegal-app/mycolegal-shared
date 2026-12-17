@@ -102,3 +102,30 @@ describe('el TIPO deducido es el tipo del interviniente (catálogo 1.3.25: la le
     expect((await resolverRequisitos(conTipo(), '0501', sl('PERSONA_FISICA'), { derivarPorSujeto: true })).firmes.map((x) => x.codigo)).not.toContain('R_JUNTA');
   });
 });
+
+// 0.3.31 (Catálogo, 17-dic-2026): el TIPO deducido del NIF lo ven los datos del acto derivados después, sea cual sea
+// el orden de las filas y aunque el caso presuma persona física.
+describe('TIPO deducido del NIF → dato del acto', () => {
+  const tipo = { fact: 'SUJETO.TIPO', tramos: [{ valor: 'SL', porQue: 'NIF B', si: [{ fact: 'SUJETO.NUM_DOCUMENTO', op: 'MATCHES', valor: '^[Bb]-?[0-9]{7}[0-9A-Ja-j]$' }] }] };
+  const adq = { fact: 'ACTO.ADQUIRENTE_ES_ENTIDAD', tramos: [
+    { valor: true, porQue: 'entidad', si: [{ fact: 'SUJETO.TIPO', op: 'IN', valor: ['PERSONA_JURIDICA', 'SL', 'SA'], scopeRol: 'ADQUIRENTE' }] },
+    { valor: false, porQue: 'Todos PF', si: [{ fact: 'SUJETO.TIPO', op: 'IN', valor: ['PERSONA_FISICA', 'PF_POR_SI'], scopeRol: 'ADQUIRENTE' }] }] };
+  const padres: Record<string, string> = { COMPRADOR: 'ADQUIRENTE' };
+  const esUnRol = (r: string | null | undefined, e: string) => { let t = r; while (t) { if (t === e) return true; t = padres[t]; } return false; };
+  const esUn = (t: string | null | undefined, e: string) => t === e || (e === 'PERSONA_JURIDICA' && ['SL', 'SA'].includes(String(t)));
+  const hechos = { sujetos: [{ id: 'c', rol: 'COMPRADOR', hechos: { NUM_DOCUMENTO: 'B00000002' } }] };
+  for (const [nombre, defs] of [['TIPO antes', [tipo, adq]], ['ACTO antes', [adq, tipo]]] as const) {
+    for (const pres of [{ 'SUJETO.TIPO': 'PERSONA_FISICA' }, {}]) {
+      it(`${nombre}, presunción ${JSON.stringify(pres)}: entidad`, () => {
+        const r = derivar(defs as never, hechos, pres, { porSujeto: true, esUnRol, esUn });
+        expect(r.find((d) => d.fact === 'ACTO.ADQUIRENTE_ES_ENTIDAD')?.valor).toBe(true);
+      });
+    }
+  }
+  it('un tipo más concreto que el que traía lo sustituye; uno distinto, no', () => {
+    const conTipo = (t: string) => ({ sujetos: [{ id: 'c', rol: 'COMPRADOR', tipo: t, hechos: { NUM_DOCUMENTO: 'B00000002' } }] });
+    const v = (t: string) => derivar([tipo, adq] as never, conTipo(t), {}, { porSujeto: true, esUnRol, esUn }).find((d) => d.fact === 'ACTO.ADQUIRENTE_ES_ENTIDAD')?.valor;
+    expect(v('PERSONA_JURIDICA')).toBe(true);
+    expect(v('PERSONA_FISICA')).toBe(false);
+  });
+});
