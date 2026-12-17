@@ -142,6 +142,13 @@ interface InviteUserDialogProps {
    * (matches pre-1.45.2 behaviour).
    */
   allowInitialPassword?: boolean;
+  /**
+   * Rol que sale ya elegido en el selector (y al que vuelve al limpiar el
+   * formulario). Debe ser uno de `roles`; si no, se ignora. Peticiones › Mi
+   * gestoría lo usa para que «Solicita» (USUARIO_EXTERNO) sea la opción por
+   * defecto (17-dic).
+   */
+  defaultRole?: string;
 }
 
 const DEFAULT_LANGUAGES: LanguageOption[] = [
@@ -172,12 +179,14 @@ export function InviteUserDialog({
   emailPlaceholder = "usuario@ejemplo.com",
   submitting = false,
   allowInitialPassword = true,
+  defaultRole,
 }: InviteUserDialogProps) {
   const { t } = useI18n();
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
-  const [appRole, setAppRole] = useState("");
+  const rolInicial = defaultRole && roles?.some((r) => r.value === defaultRole) ? defaultRole : "";
+  const [appRole, setAppRole] = useState(rolInicial);
   // #1047 — slug → rol elegido de las apps marcadas.
   const [appsElegidas, setAppsElegidas] = useState<Record<string, string>>({});
   const [language, setLanguage] = useState(defaultLanguage);
@@ -192,7 +201,7 @@ export function InviteUserDialog({
     setEmail("");
     setDisplayName("");
     setPhoneNumber("");
-    setAppRole("");
+    setAppRole(rolInicial);
     setAppsElegidas({});
     setLanguage(defaultLanguage);
     setMode("email");
@@ -200,7 +209,7 @@ export function InviteUserDialog({
     setShowPassword(false);
     setAuthorizeDomain(false);
     setSoloEstaDireccion(false);
-  }, [defaultLanguage]);
+  }, [defaultLanguage, rolInicial]);
 
   const passwordTooShort =
     mode === "with_password" && initialPassword.length > 0 && initialPassword.length < PASSWORD_MIN;

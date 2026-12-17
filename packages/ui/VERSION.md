@@ -5,6 +5,17 @@
 
 ---
 
+## 3.2.105 — Usuarios de una organización externa: roles propios en la invitación y en el modal (2026-12-17)
+
+Type: **revision**
+
+- `UsersAdminPanel`: props `assignableRoleLabels` (etiquetas propias en el diálogo de invitación, p. ej. «Solicita»),
+  `defaultInviteRole` (rol preseleccionado) y `restrictModalRolesToAssignable` (el modal de permisos ofrece en la app
+  sólo `assignableRoles`, sin ocultar los legacy). Para Peticiones › Mi gestoría: el gestor veía roles de notaría y
+  no veía GESTOR ni AYUDANTE_GESTOR.
+- `InviteUserDialog`: prop `defaultRole`.
+- `UserPermissionsModal`: prop `unfilteredRolesAppSlug`.
+
 ## 3.2.104 — Usuarios: «Reenviar invitación» en la fila de cada invitado (2026-12-17)
 
 Type: **revision**

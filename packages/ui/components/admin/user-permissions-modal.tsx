@@ -114,6 +114,12 @@ export interface UserPermissionsModalProps {
   /** When true, expose the (i) Sliders icon per app card to open the
    *  AppPermissionsDialog. Defaults to true. */
   allowFineGrainedPerms?: boolean;
+  /**
+   * App cuyos roles se ofrecen TAL CUAL, sin ocultar los «legacy» (17-dic): en
+   * Peticiones › Mi gestoría la lista ya viene cerrada a los roles de la gestoría
+   * (GESTOR, USUARIO_EXTERNO, AYUDANTE_GESTOR), que son los que se usan hoy.
+   */
+  unfilteredRolesAppSlug?: string;
 }
 
 // Action button color tints — one shared palette so the toolbar reads as a
@@ -143,6 +149,7 @@ export function UserPermissionsModal(props: UserPermissionsModalProps) {
     onSaved,
     onDeleteClick,
     allowFineGrainedPerms = true,
+    unfilteredRolesAppSlug,
   } = props;
   const { t } = useI18n();
 
@@ -229,7 +236,7 @@ export function UserPermissionsModal(props: UserPermissionsModalProps) {
     if (!app || app.roles.length === 0) return '';
     // Preferir roles del catálogo unificado; los legacy migrados no se ofrecen
     // por defecto (#78). Si la app aún no tiene roles nuevos, caer a los que haya.
-    const visible = app.roles.filter((r) => !isLegacyHiddenRole(r.key));
+    const visible = slug === unfilteredRolesAppSlug ? app.roles : app.roles.filter((r) => !isLegacyHiddenRole(r.key));
     const pool = visible.length ? visible : app.roles;
     return (pool.find((r) => r.isDefault) ?? pool[0]).key;
   }
@@ -785,7 +792,7 @@ export function UserPermissionsModal(props: UserPermissionsModalProps) {
                                 </SelectItem>
                               )}
                               {app.roles
-                                .filter((r) => !isLegacyHiddenRole(r.key) || r.key === role)
+                                .filter((r) => app.slug === unfilteredRolesAppSlug || !isLegacyHiddenRole(r.key) || r.key === role)
                                 .map((r) => (
                                 <SelectItem key={r.key} value={r.key} className="text-xs">
                                   {r.label}

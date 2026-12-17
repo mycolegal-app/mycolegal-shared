@@ -90,6 +90,21 @@ export interface UsersAdminPanelProps {
   appSlug: string;
   /** Roles selectable in the invite dialog. The modal pulls roles per app from the catalog endpoint. */
   assignableRoles: readonly string[];
+  /**
+   * Etiquetas propias de los roles del diálogo de invitación (sustituyen a las
+   * del catálogo común sólo aquí). P. ej. Peticiones › Mi gestoría llama
+   * «Solicita» a USUARIO_EXTERNO (17-dic).
+   */
+  assignableRoleLabels?: Readonly<Record<string, string>>;
+  /** Rol preseleccionado en el diálogo de invitación (uno de `assignableRoles`). */
+  defaultInviteRole?: string;
+  /**
+   * El modal de permisos ofrece en ESTA app sólo `assignableRoles` (en su orden, con
+   * `assignableRoleLabels`), sin ocultar los legacy. Para pantallas de organizaciones
+   * externas (Peticiones › Mi gestoría, 17-dic): sin esto el gestor veía los roles de
+   * notaría y no veía GESTOR ni AYUDANTE_GESTOR.
+   */
+  restrictModalRolesToAssignable?: boolean;
   /** Role that cannot be edited / deleted via this panel (lockout protection). */
   protectedRole?: string;
   /** Hint shown next to the invite role selector. */
@@ -153,6 +168,9 @@ export function UsersAdminPanel(props: UsersAdminPanelProps) {
     appName,
     appSlug,
     assignableRoles,
+    assignableRoleLabels,
+    defaultInviteRole,
+    restrictModalRolesToAssignable = false,
     protectedRole = 'NOTARIO',
     orgAdminRoleHint,
     apiBase = '/api/admin/usuarios',
@@ -756,7 +774,8 @@ export function UsersAdminPanel(props: UsersAdminPanelProps) {
         authorizeDomainShared={inviteDomainShared}
         canAuthorizeDomain={!!domainsEndpoint}
         onSubmit={handleInvite}
-        roles={assignableRoles.map((r) => ({ value: r, label: roleLabel(r) }))}
+        roles={assignableRoles.map((r) => ({ value: r, label: assignableRoleLabels?.[r] ?? roleLabel(r) }))}
+        defaultRole={defaultInviteRole}
         roleHint={orgAdminRoleHint}
         // #1047 — En el Admin el rol de arriba es el de la organización: las apps
         // (y su rol) se eligen aquí, o la persona queda invitada sin ninguna.
@@ -776,7 +795,22 @@ export function UsersAdminPanel(props: UsersAdminPanelProps) {
       <UserPermissionsModal
         open={!!editUser}
         user={editUser}
-        apps={appsCatalog}
+        apps={
+          restrictModalRolesToAssignable
+            ? appsCatalog.map((a) =>
+                a.slug !== appSlug
+                  ? a
+                  : {
+                      ...a,
+                      roles: assignableRoles
+                        .map((k) => a.roles.find((r) => r.key === k))
+                        .filter((r): r is NonNullable<typeof r> => !!r)
+                        .map((r) => ({ ...r, label: assignableRoleLabels?.[r.key] ?? r.label })),
+                    },
+              )
+            : appsCatalog
+        }
+        unfilteredRolesAppSlug={restrictModalRolesToAssignable ? appSlug : undefined}
         loadingCatalog={loadingCatalog}
         apiBase={apiBase}
         currentAppSlug={appSlug}

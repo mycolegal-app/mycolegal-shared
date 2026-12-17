@@ -613,11 +613,22 @@ function slugsDelAlta(appSlug: string, apps: Array<{ slug: string }>): string[] 
   return apps.length > 0 ? apps.map((a) => a.slug) : [appSlug];
 }
 
-/** Tras crear el usuario en auth: rol (de app o de organización) y apps del alta. */
-async function concederTrasAlta(
+/** Resultado de aplicar el rol tras el alta. */
+export type RolTrasAlta = { ok: true } | { ok: false; status: number; message: string };
+
+/**
+ * Tras crear el usuario en auth: rol (de app o de organización) y apps del alta.
+ *
+ * En el panel de una app, si auth NO aplica el rol pedido se devuelve el fallo
+ * para que la ruta no conteste 200: antes quedaba en un `console.warn`, la ruta
+ * escribía `user_roles.role` con el rol pedido y el usuario se quedaba en auth
+ * con el rol por defecto (17-dic: un GESTOR invitado desde «Mi gestoría» acababa
+ * como USUARIO_NOTARIA porque auth respondía 403 al cambio de rol).
+ */
+export async function concederTrasAlta(
   deps: Pick<UsuariosRoutesDeps, 'appSlug' | 'fetchFromAuth'>,
   args: { orgId: string; authUserId: string; token: string; appRole: string; apps: Array<{ slug: string; appRoleKey: string }> },
-): Promise<void> {
+): Promise<RolTrasAlta> {
   const { appSlug, fetchFromAuth } = deps;
   const { orgId, authUserId, token, appRole, apps } = args;
   if (appSlug !== 'admin') {
@@ -626,8 +637,22 @@ async function concederTrasAlta(
       method: 'PUT',
       body: { appRoleKey: appRole },
     });
-    if (r.status >= 400) console.warn(`[admin/usuarios] failed to assign app role for ${authUserId}:`, r.data);
-    return;
+    if (r.status >= 400) {
+      console.warn(`[admin/usuarios] failed to assign app role for ${authUserId}:`, r.data);
+      const data = r.data ?? {};
+      const detalle =
+        data?.error?.message || data?.message || (typeof data?.error === 'string' ? data.error : null);
+      return {
+        ok: false,
+        // 4xx de auth (rol no permitido, sin permiso) se conserva; lo demás es fallo de auth.
+        status: r.status < 500 ? r.status : 502,
+        message:
+          `El usuario se ha dado de alta, pero no se le ha podido asignar el rol ${appRole}` +
+          (detalle ? `: ${detalle}` : '.') +
+          ' Revisa su rol en la lista antes de que empiece a trabajar.',
+      };
+    }
+    return { ok: true };
   }
   if (appRole === 'org_admin') {
     const r = await fetchFromAuth(`/orgs/${orgId}/users/${authUserId}`, token, {
@@ -643,6 +668,7 @@ async function concederTrasAlta(
     });
     if (r.status >= 400) console.warn(`[admin/usuarios] failed to grant ${a.slug} to ${authUserId}:`, r.data);
   }
+  return { ok: true };
 }
 
 // --------------------------------------------------------------------------
@@ -740,8 +766,10 @@ export function createUsuariosInviteRoute(deps: UsuariosRoutesDeps) {
       }
 
       // Override the default role assigned by auth with the requested one
-      // (#1047: en el Admin, rol de organización + apps elegidas).
-      await concederTrasAlta(deps, { orgId, authUserId, token, appRole, apps });
+      // (#1047: en el Admin, rol de organización + apps elegidas). Si auth no
+      // lo aplica, no se contesta 200 ni se apunta en local un rol que no tiene.
+      const rol = await concederTrasAlta(deps, { orgId, authUserId, token, appRole, apps });
+      if (!rol.ok) return errorResponse('ROLE_NOT_APPLIED', rol.message, rol.status);
 
       const userRole = prisma
         ? await prisma.userRole.upsert({
@@ -1099,10 +1127,15 @@ export function createUsuariosCreateWithPasswordRoute(deps: UsuariosRoutesDeps) 
       }
 
       // Override the default role with the requested one (matches the
-      // email-invite flow). Best-effort — auth already created the user.
-      await concederTrasAlta(deps, { orgId, authUserId, token, appRole, apps }).catch((err) =>
-        console.warn('[admin/usuarios/create-with-password] role assign failed:', err),
+      // email-invite flow). Auth ya creó el usuario; si el rol no se aplica, se
+      // avisa en vez de contestar 200 (17-dic).
+      const rol = await concederTrasAlta(deps, { orgId, authUserId, token, appRole, apps }).catch(
+        (err): RolTrasAlta => {
+          console.warn('[admin/usuarios/create-with-password] role assign failed:', err);
+          return { ok: false, status: 502, message: `El usuario se ha creado, pero no se le ha podido asignar el rol ${appRole}.` };
+        },
       );
+      if (!rol.ok) return errorResponse('ROLE_NOT_APPLIED', rol.message, rol.status);
 
       const userRole = prisma
         ? await prisma.userRole.upsert({

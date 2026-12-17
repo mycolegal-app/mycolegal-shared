@@ -1,5 +1,11 @@
 # mycolegal-sharedlib — Changelog
 
+## 0.12.76 — admin/usuarios: si auth no aplica el rol de app, error y no 200 (2026-12-17)
+
+- `concederTrasAlta` se exporta y devuelve el resultado. Si auth no aplica el rol elegido, las rutas de invitar y
+  crear con contraseña responden `ROLE_NOT_APPLIED` (el 4xx de auth, o 502 si auth falla) y no escriben `user_roles`.
+  Antes quedaba en un `console.warn` y la app decía GESTOR mientras auth decía USUARIO_NOTARIA (Mi gestoría, 17-dic).
+
 ## 0.12.75 — vertex: interceptor de IA grabada para los e2e (2026-12-14)
 
 - `vertexRequest` consulta un interceptor (`registrarInterceptorIa`, guardado en `globalThis` porque Next copia
