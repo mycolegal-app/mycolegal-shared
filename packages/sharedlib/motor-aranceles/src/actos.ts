@@ -57,6 +57,16 @@ export interface Hechos {
   salidas?: { horas: number; fuera?: boolean; concepto?: string }[];
   /** Diligencias de adhesión, ratificación u otras (6.2). */
   diligencias?: number | null;
+  /**
+   * Lo que el circuito de la notaría genera después de la firma (`flows.postFirma`, Notaría): diligencias, cada una por el
+   * 6.2 (3,005061 €), y testimonios de justificantes con CSV incorporados, cada uno por el 5.4 (3,005061 € el primer folio y
+   * 0,601012 € los siguientes; RSN 3-1-2023). Son de la escritura, no del acto: la app los da sólo en el primer acto.
+   * Sus folios cuentan además para el número 7 y el timbre por `foliosMatriz` (los pone el oficial).
+   */
+  diligenciasPostFirma?: number | null;
+  testimoniosPostFirma?: number | null;
+  /** Folios de todos los testimonios post-firma juntos (si no se sabe, uno por testimonio). */
+  foliosTestimoniosPostFirma?: number | null;
   /** Arancel especial que se da en este caso (moratoria, VPO…), y sus hechos (garaje, trastero…). */
   especial?: string | null;
   hechosEspecial?: Record<string, unknown>;
@@ -350,6 +360,18 @@ export function conceptosDelActo(
   // 5.2 · legitimación de firmas; 6.2 · diligencias; 6.3 · salidas.
   if (h.firmas) conceptos.push({ ...comun, apartado: '5.2', concepto: 'Legitimación de firmas', unidades: h.firmas });
   if (h.diligencias) conceptos.push({ ...comun, apartado: '6.2.b', concepto: 'Diligencias', unidades: h.diligencias });
+  // Post-firma (circuito de la notaría): diligencias por el 6.2 y testimonios de justificantes por el 5.4.
+  if (h.diligenciasPostFirma) {
+    conceptos.push({ ...comun, apartado: '6.2.b', concepto: 'Diligencias posteriores a la firma', unidades: h.diligenciasPostFirma });
+  }
+  if (h.testimoniosPostFirma) {
+    const n = h.testimoniosPostFirma;
+    const folios = Math.max(n, Math.ceil(h.foliosTestimoniosPostFirma ?? n));
+    const porTestimonio = Math.floor(folios / n);
+    const conUnoMas = folios - porTestimonio * n;
+    if (n - conUnoMas > 0) conceptos.push({ ...comun, apartado: '5.4', concepto: 'Testimonios de justificantes posteriores a la firma', unidades: porTestimonio, veces: n - conUnoMas } as ConceptoMinuta);
+    if (conUnoMas > 0) conceptos.push({ ...comun, apartado: '5.4', concepto: 'Testimonios de justificantes posteriores a la firma', unidades: porTestimonio + 1, veces: conUnoMas } as ConceptoMinuta);
+  }
   for (const s of h.salidas ?? []) {
     conceptos.push({ ...comun, apartado: s.fuera ? '6.3.b' : '6.3.a', concepto: s.concepto ?? (s.fuera ? 'Salida fuera del término o fuera de horario' : 'Salida de la notaría'), unidades: s.horas });
   }

@@ -167,6 +167,28 @@ describe('especiales y conmutadores', () => {
   });
 });
 
+describe('post-firma (circuito de la notaría)', () => {
+  it('diligencias por el 6.2 y testimonios de justificantes por el 5.4, un folio por testimonio si no se sabe', () => {
+    const e = del('0501', { bases: { precio: 100000 }, diligenciasPostFirma: 8, testimoniosPostFirma: 7 });
+    const m = calcularMinuta(CAT, { fecha: F, conceptos: e.conceptos });
+    const dil = m.lineas.find((l) => l.concepto === 'Diligencias posteriores a la firma');
+    const tes = m.lineas.filter((l) => l.concepto === 'Testimonios de justificantes posteriores a la firma');
+    expect(dil?.importe).toBe(24.040488);
+    expect(tes).toHaveLength(1);
+    expect(tes[0].importe).toBe(21.035427);
+  });
+  it('los folios de más se reparten entre los testimonios', () => {
+    const e = del('0501', { bases: { precio: 100000 }, testimoniosPostFirma: 3, foliosTestimoniosPostFirma: 10 });
+    const m = calcularMinuta(CAT, { fecha: F, conceptos: e.conceptos });
+    const tes = m.lineas.filter((l) => l.concepto === 'Testimonios de justificantes posteriores a la firma');
+    expect(tes.map((l) => l.importe)).toEqual([8.41417, 4.808097]);
+  });
+  it('sin recuentos post-firma no sale nada', () => {
+    const e = del('0501', { bases: { precio: 100000 } });
+    expect(e.conceptos.some((c) => /posteriores a la firma/.test(c.concepto))).toBe(false);
+  });
+});
+
 describe('respuestas de Javier (Nº 121, 125, 126, 131)', () => {
   it('121: la notaría puede desactivar la rebaja del 5 %, con aviso; un concepto lleva varios conmutadores', () => {
     const si = del('0501', { bases: { precio: 100000 }, carasElectronicas: 2 });
