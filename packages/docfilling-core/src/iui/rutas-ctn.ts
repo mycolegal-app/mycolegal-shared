@@ -1,5 +1,5 @@
-// GENERADO por scripts/generar-rutas-ctn.py desde el índice del XSD IU2007 del catálogo
-// (iui/rutas.json, versión IU2007). No editar a mano.
+// GENERADO por scripts/generar-rutas-ctn.py desde el índice del XSD del CTN del catálogo
+// (iui/rutas.json, versión IU2007, raíz DOCS_NOT). No editar a mano.
 //
 // p = posición entre hermanos (xs:sequence), n/x = mínimo/máximo, h = hoja, b = tipo base,
 // e = códigos admitidos, r = restricciones del tipo (length, pattern, totalDigits…), c = xs:choice.

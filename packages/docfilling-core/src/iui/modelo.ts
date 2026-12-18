@@ -18,6 +18,7 @@
 // Vale para cualquier acto: el acto sólo pone el `ACT_JUR` y las clases. Sin dependencias; la
 // validación contra el XSD completo es de los tests (`xmllint`).
 import { RUTAS_CTN, type RutaCtn } from './rutas-ctn';
+import { RUTAS_CTN_V0123 } from './rutas-ctn-v0123';
 import { IUI_NAMESPACE } from './generar';
 
 /** Un valor del XML: su ruta RELATIVA al contenedor (puede llevar índices, `PAG[2]/MED_PAG`). */
@@ -51,6 +52,31 @@ export interface ModeloIui {
   operaciones: OperacionIui[];
 }
 
+/**
+ * Versión del XSD del CTN (las dos con el namespace IU2007):
+ * - `IU2007`: raíz `DOCS_NOT` con `GEN_DAT` (proveedor y aplicación) y `DOC_NOT` dentro; varios documentos por fichero.
+ * - `v01.23` (sep-2026): raíz `DOC_NOT`, un documento por fichero, sin `GEN_DAT`; `NOT` va dentro, al final. Trae el
+ *   bloque `OPE/PRESTAMO_GARANTIA_REAL_HIPOT` (datos del préstamo para el Banco de España) y `ARRENDADO` en las fincas.
+ * Cuál toca lo decide quien llama (por la fecha de autorización: `esquemaIuiPara`).
+ */
+export type EsquemaIui = 'IU2007' | 'v01.23';
+
+const ESQUEMAS: Record<EsquemaIui, { raiz: string; doc: string; rutas: Record<string, RutaCtn>; generador: boolean }> = {
+  IU2007: { raiz: 'DOCS_NOT', doc: 'DOCS_NOT/DOC_NOT', rutas: RUTAS_CTN, generador: true },
+  'v01.23': { raiz: 'DOC_NOT', doc: 'DOC_NOT', rutas: RUTAS_CTN_V0123, generador: false },
+};
+
+/**
+ * La versión del XSD para un documento autorizado en `fecha` (ISO o `dd/mm/aaaa`), si la v01.23 rige desde `desde`
+ * (ISO). Sin `desde`, IU2007; sin fecha de autorización (borrador), la que rige hoy (`hoy`, ISO).
+ */
+export function esquemaIuiPara(fecha: string | null | undefined, desde: string | null | undefined, hoy: string): EsquemaIui {
+  const d = desde ? fechaIso(desde) : null;
+  if (!d) return 'IU2007';
+  const f = (fecha ? fechaIso(fecha) : null) ?? fechaIso(hoy);
+  return f && f >= d ? 'v01.23' : 'IU2007';
+}
+
 export interface ResultadoIui {
   xml: string;
   /** Lo que no ha podido escribirse tal cual, o lo que falta para que valide. */
@@ -58,7 +84,6 @@ export interface ResultadoIui {
 }
 
 const CLASES = ['PRI', 'SEG', 'TER', 'CUA'];
-const RAIZ_DOC = 'DOCS_NOT/DOC_NOT';
 
 interface Nodo { tag: string; ruta: string; hijos: Nodo[]; texto?: string }
 const nuevo = (tag: string, ruta: string): Nodo => ({ tag, ruta, hijos: [] });
@@ -86,10 +111,14 @@ export function serializarIui(modelo: ModeloIui, opciones: {
   generador?: { producto: string; aplicacion: string; version: string };
   indentar?: string | null;
   rutas?: Record<string, RutaCtn>;
+  /** Versión del XSD; por defecto IU2007. */
+  esquema?: EsquemaIui;
 } = {}): ResultadoIui {
-  const rutas = opciones.rutas ?? RUTAS_CTN;
+  const esq = ESQUEMAS[opciones.esquema ?? 'IU2007'];
+  const rutas = opciones.rutas ?? esq.rutas;
+  const RAIZ_DOC = esq.doc;
   const avisos: string[] = [];
-  const raiz = nuevo('DOCS_NOT', 'DOCS_NOT');
+  const raiz = nuevo(esq.raiz, esq.raiz);
 
   /** El hijo `tag` (el `indice`-ésimo, 1-based) de `padre`, creándolo y los anteriores si faltan. */
   const hijo = (padre: Nodo, tag: string, indice: number | null = null): Nodo => {
@@ -141,12 +170,14 @@ export function serializarIui(modelo: ModeloIui, opciones: {
   };
 
   // ── el documento ──────────────────────────────────────────────────────────
-  const g = opciones.generador ?? { producto: 'MycoLegalTech', aplicacion: 'Redactor', version: '1' };
-  const gen = hijo(raiz, 'GEN_DAT');
-  poner(gen, 'NOM_PRO', g.producto, 'generador');
-  poner(gen, 'NOM_APL', g.aplicacion, 'generador');
-  poner(gen, 'VER_APL', g.version, 'generador');
-  const doc = hijo(raiz, 'DOC_NOT');
+  if (esq.generador) {
+    const g = opciones.generador ?? { producto: 'MycoLegalTech', aplicacion: 'Redactor', version: '1' };
+    const gen = hijo(raiz, 'GEN_DAT');
+    poner(gen, 'NOM_PRO', g.producto, 'generador');
+    poner(gen, 'NOM_APL', g.aplicacion, 'generador');
+    poner(gen, 'VER_APL', g.version, 'generador');
+  }
+  const doc = esq.doc === esq.raiz ? raiz : hijo(raiz, 'DOC_NOT');
   if (modelo.documento.length) ponerTodas(hijo(doc, 'IDE_DOC'), modelo.documento, 'documento');
 
   // ── sujetos y objetos ─────────────────────────────────────────────────────
@@ -205,7 +236,7 @@ export function serializarIui(modelo: ModeloIui, opciones: {
     });
   }
 
-  ordenarYComprobar(raiz, rutas, avisos);
+  ordenarYComprobar(raiz, rutas, avisos, RAIZ_DOC);
   const indentar = opciones.indentar === undefined ? '  ' : opciones.indentar;
   return { xml: `<?xml version="1.0" encoding="UTF-8"?>\n${escribir(raiz, indentar, 0, true)}`, avisos };
 }
@@ -279,7 +310,7 @@ function normalizar(valor: string, r: RutaCtn): string | null {
 }
 
 /** Ordena cada nivel como manda el XSD y avisa de elecciones dobles y obligatorios ausentes. */
-function ordenarYComprobar(n: Nodo, rutas: Record<string, RutaCtn>, avisos: string[]): void {
+function ordenarYComprobar(n: Nodo, rutas: Record<string, RutaCtn>, avisos: string[], RAIZ_DOC: string): void {
   const pos = (h: Nodo) => rutas[h.ruta]?.p ?? 9999;
   // Estable: los repetidos (dos SUJ) conservan su orden.
   n.hijos = n.hijos.map((h, i) => ({ h, i })).sort((a, b) => pos(a.h) - pos(b.h) || a.i - b.i).map((x) => x.h);
@@ -304,7 +335,7 @@ function ordenarYComprobar(n: Nodo, rutas: Record<string, RutaCtn>, avisos: stri
       if (!n.hijos.some((h) => h.tag === tag)) avisos.push(`falta «${corta(ruta)}», obligatorio en «${corta(n.ruta)}»`);
     }
   }
-  for (const h of n.hijos) ordenarYComprobar(h, rutas, avisos);
+  for (const h of n.hijos) ordenarYComprobar(h, rutas, avisos, RAIZ_DOC);
 }
 
 const escapar = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

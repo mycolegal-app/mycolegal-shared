@@ -1,5 +1,13 @@
 # @mycolegal-app/docfilling-core
 
+## 0.1.66 — 18-dic-2026
+
+**IUI: XSD v01.23 del CTN (sep-2026)** junto al IU2007 (mismo namespace):
+- `serializarIui(modelo, { esquema: 'v01.23' })`: raíz `DOC_NOT` (un documento por fichero), sin `GEN_DAT`; con `'IU2007'` (por defecto) todo sigue igual.
+- `RUTAS_CTN_V0123` (994 rutas, `src/iui/rutas-ctn-v0123.ts`): trae `OPE/PRESTAMO_GARANTIA_REAL_HIPOT` (TIN, TAE, tipo, índices, moneda, plazo, sistema de amortización, carencia, bonificaciones y comisiones) y `ARRENDADO` en las fincas. Con IU2007 esas rutas no existen: se descartan y se avisa.
+- `esquemaIuiPara(fechaAutorizacion, desde, hoy)`: la versión que toca por la fecha de autorización.
+- `scripts/generar-rutas-ctn.py` admite salida, constante y versión. XSD de prueba en `tests/fixtures/iui-xsd-v0123/` (validados con xmllint).
+
 ## 0.1.65 — 4-dic-2026
 
 Memoria, sin cambios en lo que se devuelve (investigación con Rendimiento del heap de Redactor):

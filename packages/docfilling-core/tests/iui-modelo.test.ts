@@ -5,15 +5,16 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { serializarIui, fechaIso, decimalXsd, type ModeloIui } from '../src/iui/modelo';
+import { serializarIui, esquemaIuiPara, fechaIso, decimalXsd, type ModeloIui } from '../src/iui/modelo';
 
 const XSD = resolve(__dirname, 'fixtures/iui-xsd/documentos_notariales.xsd');
+const XSD_V0123 = resolve(__dirname, 'fixtures/iui-xsd-v0123/documento_notarial.xsd');
 const hayXmllint = (() => { try { execFileSync('xmllint', ['--version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
 
-function valida(xml: string): string {
+function valida(xml: string, xsd = XSD): string {
   const f = join(mkdtempSync(join(tmpdir(), 'iui-')), 'doc.xml');
   writeFileSync(f, xml);
-  try { execFileSync('xmllint', ['--noout', '--schema', XSD, f], { stdio: 'pipe' }); return 'ok'; }
+  try { execFileSync('xmllint', ['--noout', '--schema', xsd, f], { stdio: 'pipe' }); return 'ok'; }
   catch (e) { return String((e as { stderr?: Buffer }).stderr ?? e); }
 }
 
@@ -102,5 +103,74 @@ describe('las restricciones del XSD', () => {
     // «123 bis» no es un número de finca: se sigue descartando.
     expect(serializarIui({ ...m, objetos: [{ id: 1, entradas: [{ ruta: 'TIP_OBJ', valor: '1' }, { ruta: 'FIN_URB/FIN_URB_IDE/NUM_FIN', valor: '123 bis' }] }] }).avisos.length).toBe(1);
     if (hayXmllint) expect(valida(xml)).toBe('ok');
+  });
+});
+
+// XSD v01.23 del CTN (sep-2026): raíz DOC_NOT (un documento por fichero, sin GEN_DAT), datos del préstamo
+// hipotecario y finca arrendada (18-dic-2026).
+describe('XSD v01.23 del CTN', () => {
+  const hipoteca: ModeloIui = {
+    ...compraventa,
+    objetos: [{ id: 1, entradas: [{ ruta: 'TIP_OBJ', valor: '1' }, { ruta: 'FIN_URB/ARRENDADO', valor: '1' }] }],
+    operaciones: [{
+      acto: '1203',
+      entradas: [
+        { ruta: 'PRESTAMO_GARANTIA_REAL_HIPOT/TIN', valor: '2,95' },
+        { ruta: 'PRESTAMO_GARANTIA_REAL_HIPOT/TAE', valor: '3,12' },
+        { ruta: 'PRESTAMO_GARANTIA_REAL_HIPOT/CARACT_TIPO_INTERES', valor: '2' },
+        { ruta: 'PRESTAMO_GARANTIA_REAL_HIPOT/INDICES_REF/INDICE_REF[1]', valor: '1' },
+        { ruta: 'PRESTAMO_GARANTIA_REAL_HIPOT/MONEDA', valor: '1' },
+        { ruta: 'PRESTAMO_GARANTIA_REAL_HIPOT/PERIODO_AMORT', valor: '360' },
+        { ruta: 'PRESTAMO_GARANTIA_REAL_HIPOT/SISTEMA_AMORT', valor: '1' },
+        { ruta: 'PRESTAMO_GARANTIA_REAL_HIPOT/EXIST_PER_CARENCIA', valor: '0' },
+        { ruta: 'PRESTAMO_GARANTIA_REAL_HIPOT/TIPOS_BONIFICACIONES/TIPO_BONIFICACION[1]/TIPO_BONIF', valor: '1' },
+        { ruta: 'PRESTAMO_GARANTIA_REAL_HIPOT/TIPOS_BONIFICACIONES/TIPO_BONIFICACION[1]/PORCENT_BONIFICACION', valor: '0,5' },
+        { ruta: 'PRESTAMO_GARANTIA_REAL_HIPOT/COMISION_APERTURA', valor: '0' },
+      ],
+      clases: [{ sujetos: [1] }, { sujetos: [2] }],
+      objetos: [{ objeto: 1, entradas: [], clases: [[{ sujeto: 1, entradas: [{ ruta: 'DER/CLA_DER', valor: '1' }] }], [{ sujeto: 2, entradas: [] }]] }],
+    }],
+  };
+
+  it('raíz DOC_NOT, sin GEN_DAT, y valida contra el XSD nuevo', () => {
+    const { xml, avisos } = serializarIui(compraventa, { esquema: 'v01.23' });
+    expect(avisos).toEqual([]);
+    expect(xml).toMatch(/<DOC_NOT xmlns="http:\/\/inti\.notariado\.org\/XML\/IU2007">/);
+    expect(xml).not.toContain('DOCS_NOT');
+    expect(xml).not.toContain('GEN_DAT');
+    if (hayXmllint) expect(valida(xml, XSD_V0123)).toBe('ok');
+  });
+
+  it('el préstamo hipotecario y la finca arrendada, en su sitio', () => {
+    const { xml, avisos } = serializarIui(hipoteca, { esquema: 'v01.23' });
+    expect(avisos).toEqual([]);
+    expect(xml).toContain('<TIN>2.95</TIN>');
+    expect(xml).toContain('<ARRENDADO>1</ARRENDADO>');
+    expect(xml.indexOf('<PRESTAMO_GARANTIA_REAL_HIPOT>')).toBeGreaterThan(xml.indexOf('<ACT_JUR>'));
+    if (hayXmllint) expect(valida(xml, XSD_V0123)).toBe('ok');
+  });
+
+  it('TIN y TAE son obligatorios dentro del bloque del préstamo: si faltan, se avisa', () => {
+    const m: ModeloIui = { ...hipoteca, operaciones: [{ ...hipoteca.operaciones[0], entradas: [{ ruta: 'PRESTAMO_GARANTIA_REAL_HIPOT/MONEDA', valor: '1' }] }] };
+    const { avisos } = serializarIui(m, { esquema: 'v01.23' });
+    expect(avisos.some((a) => /falta «OPES\/OPE\/PRESTAMO_GARANTIA_REAL_HIPOT\/TIN»/.test(a))).toBe(true);
+    expect(avisos.some((a) => /falta «OPES\/OPE\/PRESTAMO_GARANTIA_REAL_HIPOT\/TAE»/.test(a))).toBe(true);
+  });
+
+  it('con IU2007 lo nuevo no existe: se descarta, se avisa y el XML sigue validando', () => {
+    const { xml, avisos } = serializarIui(hipoteca);
+    expect(xml).toContain('<DOCS_NOT');
+    expect(xml).not.toContain('PRESTAMO_GARANTIA_REAL_HIPOT');
+    expect(xml).not.toContain('ARRENDADO');
+    expect(avisos.some((a) => /PRESTAMO_GARANTIA_REAL_HIPOT» no existe en el XSD/.test(a))).toBe(true);
+    if (hayXmllint) expect(valida(xml)).toBe('ok');
+  });
+
+  it('qué versión toca según la fecha de autorización', () => {
+    expect(esquemaIuiPara('31/12/2026', '2027-01-01', '2026-12-18')).toBe('IU2007');
+    expect(esquemaIuiPara('2027-01-01', '2027-01-01', '2026-12-18')).toBe('v01.23');
+    expect(esquemaIuiPara(null, '2027-01-01', '2027-01-02')).toBe('v01.23');
+    expect(esquemaIuiPara('', '2027-01-01', '2026-12-18')).toBe('IU2007');
+    expect(esquemaIuiPara('2027-03-01', null, '2027-03-01')).toBe('IU2007');
   });
 });
