@@ -726,8 +726,7 @@
       "noResults": "Ez da emaitzarik aurkitu",
       "clearAria": "Aukeraketa kendu",
       "editAria": "Bezeroa editatu",
-      "createNew": "+ Sortu bezero berria",
-      "createInline": "Alta"
+      "createNew": "+ Sortu bezero berria"
     },
     "clienteForm": {
       "titleCreate": "Bezero berria",

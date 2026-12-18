@@ -5,6 +5,15 @@
 
 ---
 
+## 3.2.107 — ClientPicker: un solo acceso al alta de cliente (2026-12-18)
+
+Type: **revision**
+
+- `ClientPicker`: fuera el botón «Alta» que aparecía junto al buscador cuando no había resultados; abría el mismo
+  formulario que «+ Crear nuevo cliente» del desplegable, que se queda (siempre a mano: se reabre al enfocar).
+  Afecta a todas las apps que pasan `onCreateNew` (Archivo #1169, Notaría, LegiFirma, Pólizas, Peticiones).
+  i18n cast/cat/gal/eus: fuera `ui.clientPicker.createInline`.
+
 ## 3.2.106 — MycoBot: aviso de respuesta cortada con «Continuar» y «Copiar» completo (2026-12-17)
 
 Type: **revision**

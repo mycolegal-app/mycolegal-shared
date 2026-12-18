@@ -710,8 +710,7 @@
       "noResults": "No se encontraron resultados",
       "clearAria": "Quitar selección",
       "editAria": "Editar cliente",
-      "createNew": "+ Crear nuevo cliente",
-      "createInline": "Alta"
+      "createNew": "+ Crear nuevo cliente"
     },
     "notarioPicker": {
       "placeholder": "Buscar notario por nombre, población o provincia...",

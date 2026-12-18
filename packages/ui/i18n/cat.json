@@ -727,8 +727,7 @@
       "noResults": "No s'han trobat resultats",
       "clearAria": "Treure la selecció",
       "editAria": "Editar client",
-      "createNew": "+ Crear nou client",
-      "createInline": "Alta"
+      "createNew": "+ Crear nou client"
     },
     "clienteForm": {
       "titleCreate": "Nou client",

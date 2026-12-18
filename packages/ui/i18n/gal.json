@@ -726,8 +726,7 @@
       "noResults": "Non se atoparon resultados",
       "clearAria": "Quitar selección",
       "editAria": "Editar cliente",
-      "createNew": "+ Crear novo cliente",
-      "createInline": "Alta"
+      "createNew": "+ Crear novo cliente"
     },
     "clienteForm": {
       "titleCreate": "Novo cliente",

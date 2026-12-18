@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Pencil, UserPlus } from "lucide-react";
+import { Pencil } from "lucide-react";
 import { useI18n } from "../i18n/i18n-context";
 
 export interface ClientOption {
@@ -89,15 +89,12 @@ export function ClientPicker({
     size === "sm" ? "h-8 px-2 py-1 text-xs" : "px-3 py-2 text-sm";
   const tagSizeCls =
     size === "sm" ? "h-8 px-2 py-1 text-xs" : "px-3 py-2 text-sm";
-  const createBtnSizeCls =
-    size === "sm" ? "h-8 px-2 py-1 text-xs" : "px-3 py-2 text-sm";
   const { t } = useI18n();
   const resolvedPlaceholder = placeholder ?? t("ui.clientPicker.placeholder");
   const [query, setQuery] = useState("");
   const [options, setOptions] = useState<ClientOption[]>([]);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [searchedEmpty, setSearchedEmpty] = useState(false);
   const [selectedLabel, setSelectedLabel] = useState("");
   const wrapperRef = useRef<HTMLDivElement>(null);
 
@@ -133,10 +130,8 @@ export function ClientPicker({
   useEffect(() => {
     if (query.length < 2) {
       setOptions([]);
-      setSearchedEmpty(false);
       return;
     }
-    setSearchedEmpty(false);
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
@@ -146,10 +141,8 @@ export function ClientPicker({
         const json = await res.json();
         const items: ClientOption[] = json.data ?? [];
         setOptions(items);
-        setSearchedEmpty(items.length === 0);
       } catch {
         setOptions([]);
-        setSearchedEmpty(true);
       } finally {
         setLoading(false);
       }
@@ -174,10 +167,12 @@ export function ClientPicker({
     onChange("");
     setSelectedLabel("");
     setQuery("");
-    setSearchedEmpty(false);
   }
 
-  const showCreateBtn = Boolean(onCreateNew) && !value && searchedEmpty && !loading;
+  // #1169 (Archivo) — Había dos accesos al mismo alta cuando la búsqueda no
+  // encontraba nada: el botón «Alta» junto al buscador y «+ Crear nuevo
+  // cliente» al pie del desplegable, y los dos abrían el mismo formulario. Se
+  // queda sólo el del desplegable (siempre a mano: se reabre al enfocar).
 
   return (
     <div ref={wrapperRef} className="relative">
@@ -224,20 +219,6 @@ export function ClientPicker({
             placeholder={resolvedPlaceholder}
             className={`flex-1 rounded-md border ${inputSizeCls}`}
           />
-          {showCreateBtn && (
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                onCreateNew?.(query.trim() || undefined);
-              }}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-md border border-cyan-200 bg-cyan-50 font-medium text-cyan-700 hover:bg-cyan-100 ${createBtnSizeCls}`}
-              title={t("ui.clientPicker.createNew")}
-            >
-              <UserPlus className={size === "sm" ? "h-3.5 w-3.5" : "h-4 w-4"} />
-              {t("ui.clientPicker.createInline")}
-            </button>
-          )}
         </div>
       )}
       {open && (query.length >= 2 || options.length > 0) && (
