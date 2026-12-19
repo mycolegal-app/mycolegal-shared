@@ -8,7 +8,7 @@
 
 import { Agent } from 'node:https';
 import { GoogleAuth } from 'google-auth-library';
-import { recordLlmCall } from './server/llm-usage';
+import { recordLlmCall, accionEnCurso } from './server/llm-usage';
 
 const auth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/cloud-platform'] });
 let cachedClient: Awaited<ReturnType<GoogleAuth['getClient']>> | null = null;
@@ -72,6 +72,54 @@ export function vertexUsage(data: unknown): { tokensIn: number; tokensOut: numbe
     return { tokensIn: d.usage.input_tokens ?? 0, tokensOut: d.usage.output_tokens ?? 0 };
   }
   return { tokensIn: 0, tokensOut: 0 };
+}
+
+/**
+ * ATRIBUCIÓN DEL GASTO DE IA (19-dic-2026). Una línea JSON por llamada que termina bien, con app, entorno,
+ * acción, modelo y tokens. Cloud Logging la guarda como `jsonPayload` (filtro `jsonPayload.evento="ia_llamada"`).
+ *
+ * Por qué: Monitoring da los tokens por MODELO del proyecto entero (LOCAL + TEST + PROD juntos) y el libro de
+ * créditos solo las acciones cobradas de PROD. En nov–dic el libro explicaba ~7 % de los tokens de 3.8 Flash y el
+ * resto no se podía atribuir (Redactor, e2e, ingestas, LOCAL). Sin el reparto no se sabe qué recortar.
+ *
+ * `origen: 'grabada'` = respuesta de IA grabada de los e2e (no cuesta nada; sirve para medir cuánto se ahorra).
+ * No lleva nada del contenido: ni prompt, ni respuesta, ni org, ni usuario.
+ */
+function identidadServicio(): { app: string; entorno: 'local' | 'test' | 'prod' } {
+  const servicio = process.env.K_SERVICE || process.env.CLOUD_RUN_JOB || '';
+  const app = process.env.APP_SLUG || servicio.replace(/^mycolegal-/, '').replace(/-test$/, '') || 'desconocida';
+  const entorno = !servicio ? 'local' : /-test$|-stg$/.test(servicio) ? 'test' : 'prod';
+  return { app, entorno };
+}
+
+/** Exportada para los caminos que no pasan por `vertexRequest` (p. ej. el streaming del chat de Consultor). */
+export function anotarLlamadaIa(
+  model: string | null,
+  data: unknown,
+  extra: { origen: 'real' | 'grabada'; ms?: number; intentos?: number },
+): void {
+  if (!model) return;
+  const um = (data as { usageMetadata?: { cachedContentTokenCount?: number; thoughtsTokenCount?: number } } | null)
+    ?.usageMetadata;
+  const { tokensIn, tokensOut } = vertexUsage(data);
+  if (!tokensIn && !tokensOut) return; // embeddings y respuestas sin contabilidad: Monitoring ya los cuenta
+  try {
+    console.log(JSON.stringify({
+      severity: 'INFO',
+      message: '[vertex] llamada',
+      evento: 'ia_llamada',
+      ...identidadServicio(),
+      accion: accionEnCurso() ?? null,
+      model,
+      tokensIn,
+      cacheIn: um?.cachedContentTokenCount ?? 0,
+      tokensOut,
+      pensando: um?.thoughtsTokenCount ?? 0,
+      ...extra,
+    }));
+  } catch {
+    // El log de atribución nunca debe romper la llamada.
+  }
 }
 
 /** Id del modelo a partir de la URL REST (`…/models/<id>:<verbo>`). */
@@ -184,6 +232,7 @@ export async function vertexRequest<T>(
     const grabada = await ia.leer(claveIa);
     if (grabada) {
       if (model) recordLlmCall({ model, ...vertexUsage(grabada) });
+      anotarLlamadaIa(model, grabada, { origen: 'grabada' });
       return { data: grabada as T };
     }
   }
@@ -200,6 +249,7 @@ export async function vertexRequest<T>(
       const res = await client.request<T>({ ...config, agent: noKeepAliveAgent, timeout: techo });
       if (model) recordLlmCall({ model, ...vertexUsage(res.data) });
       const ms = Date.now() - t0;
+      anotarLlamadaIa(model, res.data, { origen: 'real', ms, intentos: attempt });
       if (attempt > 1 || ms > LENTA_MS) {
         // Con los tokens, para saber en qué se va el tiempo: leer (entrada), escribir (salida) o
         // razonar antes de responder (`pensando`, que no cuenta en `tokensOut`). Ver

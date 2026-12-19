@@ -32,13 +32,24 @@ export interface LlmCall {
 
 interface Acumulador {
   calls: LlmCall[];
+  /** Acción del catálogo de créditos que abrió el ámbito (`app:accion`), si se conoce. */
+  accion?: string;
 }
 
 const store = new AsyncLocalStorage<Acumulador>();
 
-/** Abre un ámbito de contabilidad. Lo usa `withCredits`; rara vez hace falta a mano. */
-export function runWithUsageScope<T>(fn: () => Promise<T>): Promise<T> {
-  return store.run({ calls: [] }, fn);
+/**
+ * Abre un ámbito de contabilidad. Lo usa `withCredits`; rara vez hace falta a mano.
+ * `accion` (opcional) etiqueta las llamadas del ámbito en el log de atribución del
+ * transporte (`ia_llamada`, ver `sharedlib/vertex.ts`).
+ */
+export function runWithUsageScope<T>(fn: () => Promise<T>, accion?: string): Promise<T> {
+  return store.run({ calls: [], accion }, fn);
+}
+
+/** Acción del ámbito de contabilidad en curso, o `undefined` (trabajos de fondo, sondas, ámbito sin etiqueta). */
+export function accionEnCurso(): string | undefined {
+  return store.getStore()?.accion;
 }
 
 /**

@@ -151,7 +151,7 @@ export function createCreditsClient(config: CreditsClientConfig) {
       const r = await fn();
       // Se recoge DENTRO del ámbito: fuera ya se ha cerrado.
       return { ...r, recogido: collectedUsage() };
-    }).then((r) => ({
+    }, ctx.actionKey).then((r) => ({
       value: r.value,
       usage: fundirUso(r.usage, r.recogido),
     }));
@@ -200,7 +200,7 @@ export function createCreditsClient(config: CreditsClientConfig) {
     const { value, usage } = await runWithUsageScope(async () => {
       const r = await fn();
       return { ...r, recogido: collectedUsage() };
-    }).then((r) => ({ value: r.value, usage: fundirUso(r.usage, r.recogido) }));
+    }, ctx.actionKey).then((r) => ({ value: r.value, usage: fundirUso(r.usage, r.recogido) }));
 
     try {
       await consume({ ...ctx, ...usage });
