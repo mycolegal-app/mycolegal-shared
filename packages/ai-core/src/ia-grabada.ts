@@ -29,9 +29,15 @@ export const CABECERA_CON_IA = 'x-e2e-con-ia';
 export const CABECERA_E2E = 'x-e2e-usuario';
 /** `x-ia-grabada: no`: esta petición va a Gemini sin leer ni grabar. */
 export const CABECERA_SALTAR = 'x-ia-grabada';
+/**
+ * `x-ia-grabada-fecha: 1`: la marca de los specs cuya respuesta depende del DÍA («esta semana», «el mes pasado»).
+ * Sin ella, lo que la app declara en `variablesDelDia` (la fecha de hoy del prompt) se quita de la clave y la
+ * grabación vale cualquier día; con ella, la fecha cuenta y cada día se graba de nuevo (Carles, 19-dic-2026).
+ */
+export const CABECERA_FECHA = 'x-ia-grabada-fecha';
 
 /** Quién pide y cómo: lo que decide si una llamada de IA va a Gemini. */
-export interface ContextoIa { e2e: boolean; conIa: boolean; saltar?: boolean }
+export interface ContextoIa { e2e: boolean; conIa: boolean; saltar?: boolean; conFecha?: boolean }
 
 const DOMINIOS_POR_DEFECTO = '@e2e-shared.local,@e2e-cat.local';
 const dominios = (env: NodeJS.ProcessEnv) => (env.IA_GRABADA_DOMINIO || DOMINIOS_POR_DEFECTO)
@@ -104,14 +110,15 @@ export async function contextoDePeticion(
   const env = opts.env ?? process.env;
   const conIa = conIaEnCabecera(p.cabecera(CABECERA_CON_IA));
   const saltar = saltarGrabacion(p.cabecera(CABECERA_SALTAR));
+  const conFecha = conIaEnCabecera(p.cabecera(CABECERA_FECHA));
   const email = emailDelToken(p.token);
-  if (email) return { e2e: esUsuarioE2e(email, env), conIa, saltar };
-  if (p.cabecera(CABECERA_E2E) === '1') return { e2e: true, conIa, saltar };
+  if (email) return { e2e: esUsuarioE2e(email, env), conIa, saltar, conFecha };
+  if (p.cabecera(CABECERA_E2E) === '1') return { e2e: true, conIa, saltar, conFecha };
   const orgId = p.cabecera('x-org-id');
   const userId = p.cabecera('x-user-id');
   if (orgId && userId && opts.buscarEmail) {
     const e = await opts.buscarEmail(orgId, userId).catch(() => null);
-    return { e2e: !!e && esUsuarioE2e(e, env), conIa, saltar };
+    return { e2e: !!e && esUsuarioE2e(e, env), conIa, saltar, conFecha };
   }
   return null;
 }
@@ -140,6 +147,11 @@ export interface OpcionesIaGrabada {
   leerContexto: () => Promise<ContextoIa | null>;
   /** Variables de ejecución propias de la app, además de las comunes. */
   variables?: [RegExp, string][];
+  /**
+   * Lo que depende del DÍA (la fecha de hoy que el prompt le da al modelo). Se evalúa en cada clave (el día cambia
+   * con el proceso vivo) y se quita de ella salvo en las peticiones con la marca `x-ia-grabada-fecha`.
+   */
+  variablesDelDia?: () => [RegExp, string][];
   env?: NodeJS.ProcessEnv;
   /** Cliente GCS (por defecto, `createStorageClient` de sharedlib con `GCS_*` del entorno). */
   gcs?: (bucket: string) => Promise<AlmacenGcs>;
@@ -147,6 +159,8 @@ export interface OpcionesIaGrabada {
 }
 
 export interface IaGrabada extends InterceptorIa {
+  /** La clave de la petición EN CURSO: como `clave`, y además sin la fecha del día salvo con la marca (ver `variablesDelDia`). */
+  claveEnContexto(model: string, cuerpo: unknown): Promise<string>;
   /** ¿Hay almacén en este entorno? Sin él todo es `real` (PROD). */
   readonly hayAlmacen: boolean;
   /** Cabeceras para las llamadas de la app a sí misma, para que su IA se decida igual. Vacío fuera de los e2e. */
@@ -234,6 +248,11 @@ export function crearIaGrabada(o: OpcionesIaGrabada): IaGrabada {
     hayAlmacen,
     modo,
     clave: (model, cuerpo) => claveDePeticion(model, cuerpo, variables),
+    async claveEnContexto(model, cuerpo) {
+      if (!o.variablesDelDia) return claveDePeticion(model, cuerpo, variables);
+      const c = await contexto();
+      return claveDePeticion(model, cuerpo, c?.conFecha ? variables : [...variables, ...o.variablesDelDia()]);
+    },
     async leer(clave) {
       if (!hayAlmacen) return null;
       try {
@@ -261,7 +280,7 @@ export function crearIaGrabada(o: OpcionesIaGrabada): IaGrabada {
     async cabecerasIa() {
       const c = await contexto();
       if (!c?.e2e) return {};
-      return { [CABECERA_E2E]: '1', ...(c.conIa ? { [CABECERA_CON_IA]: '1' } : {}) };
+      return { [CABECERA_E2E]: '1', ...(c.conIa ? { [CABECERA_CON_IA]: '1' } : {}), ...(c.conFecha ? { [CABECERA_FECHA]: '1' } : {}) };
     },
     async iaRealPermitida() {
       return (await modo()) !== 'grabada';

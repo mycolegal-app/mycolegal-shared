@@ -90,9 +90,9 @@ describe('contextoDePeticion', () => {
   const cab = (h: Record<string, string>) => (n: string) => h[n] ?? null;
   it('por el JWT (cookie o Bearer)', async () => {
     expect(await contextoDePeticion({ cabecera: cab({ 'x-e2e-con-ia': '1' }), token: jwt('a.consultor@e2e-shared.local') }))
-      .toEqual({ e2e: true, conIa: true, saltar: false });
+      .toEqual({ e2e: true, conIa: true, saltar: false, conFecha: false });
     expect(await contextoDePeticion({ cabecera: cab({}), token: jwt('notario@notaria.es') }))
-      .toEqual({ e2e: false, conIa: false, saltar: false });
+      .toEqual({ e2e: false, conIa: false, saltar: false, conFecha: false });
   });
   it('por la cabecera de una llamada a sí misma', async () => {
     expect((await contextoDePeticion({ cabecera: cab({ 'x-e2e-usuario': '1' }) }))?.e2e).toBe(true);
@@ -121,5 +121,47 @@ describe('piezas', () => {
     expect(emailDelToken('basura')).toBeNull();
     expect(esUsuarioE2e('X@E2E-SHARED.LOCAL', {})).toBe(true);
     expect(esUsuarioE2e('x@e2e-shared.local.evil.com', {})).toBe(false);
+  });
+});
+
+describe('fecha del día en la clave (marca por spec, 19-dic-2026)', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'ia-grabada-fecha-'));
+  let ctx: ContextoIa | null = e2e;
+  let hoy = 'sábado, 19 de diciembre de 2026 (2026-12-19)';
+  const ia = crearIaGrabada({
+    leerContexto: async () => ctx,
+    env: { IA_GRABADA_DIR: dir },
+    log,
+    variablesDelDia: () => [[new RegExp(hoy.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), '#HOY#']],
+  });
+  const cuerpo = (d: string) => ({ contents: [{ parts: [{ text: `FECHA: hoy es ${d}. Pregunta X` }] }] });
+
+  it('sin marca, la fecha de hoy no cuenta: la grabación de ayer vale hoy', async () => {
+    ctx = e2e;
+    hoy = 'viernes, 18 de diciembre de 2026 (2026-12-18)';
+    const ayer = await ia.claveEnContexto('m', cuerpo(hoy));
+    hoy = 'sábado, 19 de diciembre de 2026 (2026-12-19)';
+    expect(await ia.claveEnContexto('m', cuerpo(hoy))).toBe(ayer);
+  });
+  it('con la marca, la fecha cuenta (cada día, grabación nueva)', async () => {
+    ctx = { ...e2e, conFecha: true };
+    const a = await ia.claveEnContexto('m', cuerpo('viernes, 18 de diciembre de 2026 (2026-12-18)'));
+    const b = await ia.claveEnContexto('m', cuerpo('sábado, 19 de diciembre de 2026 (2026-12-19)'));
+    expect(a).not.toBe(b);
+  });
+  it('solo quita la fecha de HOY, no otras fechas del cuerpo', async () => {
+    ctx = e2e;
+    const a = await ia.claveEnContexto('m', cuerpo('lo firmado el 2026-01-05'));
+    const b = await ia.claveEnContexto('m', cuerpo('lo firmado el 2026-01-06'));
+    expect(a).not.toBe(b);
+  });
+  it('sin variablesDelDia, claveEnContexto = clave', async () => {
+    const simple = crearIaGrabada({ leerContexto: async () => e2e, env: { IA_GRABADA_DIR: dir }, log });
+    expect(await simple.claveEnContexto('m', cuerpo('x'))).toBe(simple.clave('m', cuerpo('x')));
+  });
+  it('la marca viaja en la cabecera y en las llamadas a sí misma', async () => {
+    expect((await contextoDePeticion({ cabecera: (n) => ({ 'x-e2e-usuario': '1', 'x-ia-grabada-fecha': '1' } as Record<string, string>)[n] }))?.conFecha).toBe(true);
+    ctx = { ...e2e, conFecha: true };
+    expect(await ia.cabecerasIa()).toEqual({ 'x-e2e-usuario': '1', 'x-ia-grabada-fecha': '1' });
   });
 });

@@ -96,6 +96,8 @@ export type ModoIa = 'real' | 'grabar' | 'grabada';
 export interface InterceptorIa {
   modo(): Promise<ModoIa>;
   clave(model: string, cuerpo: unknown): string;
+  /** La clave según la petición EN CURSO (p. ej. sin la fecha del día salvo marca del spec). Si está, manda sobre `clave`. */
+  claveEnContexto?(model: string, cuerpo: unknown): Promise<string>;
   leer(clave: string): Promise<unknown | null>;
   guardar(clave: string, model: string, respuesta: unknown, cuerpo: unknown): Promise<void>;
 }
@@ -175,7 +177,9 @@ export async function vertexRequest<T>(
   // e2e: la respuesta grabada (antes de pedir credenciales: reutilizar no las necesita); si no la hay (o es el pase con IA), Gemini y se graba (ver `InterceptorIa`).
   const ia = grabable(config) ? interceptorIa() : null;
   const modoIa = ia ? await ia.modo() : 'real';
-  const claveIa = ia && modoIa !== 'real' ? ia.clave(model ?? String(config.url), config.data) : null;
+  const claveIa = ia && modoIa !== 'real'
+    ? await (ia.claveEnContexto?.(model ?? String(config.url), config.data) ?? ia.clave(model ?? String(config.url), config.data))
+    : null;
   if (ia && claveIa && modoIa === 'grabada') {
     const grabada = await ia.leer(claveIa);
     if (grabada) {

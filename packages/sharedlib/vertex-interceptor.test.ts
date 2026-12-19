@@ -20,6 +20,16 @@ describe('vertexRequest con interceptor de IA grabada', () => {
     expect(i.clave).toHaveBeenCalledWith('gemini-x', { a: 1 });
   });
 
+  it('si el interceptor da claveEnContexto, manda sobre clave (fecha del día según la marca del spec)', async () => {
+    const r = { candidates: [{ content: { parts: [{ text: 'grabado' }] } }] };
+    const i = { ...interceptor('grabada', r), claveEnContexto: vi.fn(async () => 'kc') };
+    registrarInterceptorIa(i);
+    expect(await vertexRequest({ url, method: 'POST', data: { a: 1 } })).toEqual({ data: r });
+    expect(i.claveEnContexto).toHaveBeenCalledWith('gemini-x', { a: 1 });
+    expect(i.clave).not.toHaveBeenCalled();
+    expect(i.leer).toHaveBeenCalledWith('kc');
+  });
+
   it('no consulta el interceptor para streaming, cachés de contexto ni GET', async () => {
     const i = interceptor('grabada', { candidates: [{}] });
     registrarInterceptorIa(i);
