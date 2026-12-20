@@ -436,6 +436,18 @@ describe('reglas condicionales sobre los hechos del caso', () => {
     const m = calcularMinuta(cat, { fecha: F, conceptos: [], costes: r });
     expect(m.avisos.some((a) => a.includes('Nº 157'))).toBe(true);
   });
+  it('un coste que sólo va en todo documento si la notaría lo elige (siempreSi)', () => {
+    const cat = structuredClone(CAT);
+    cat.conmutadores.push({ id: 'IUI_PRUEBA', pregunta: '¿Se repercute?', ambito: { global: true }, opciones: [{ codigo: 'NO', etiqueta: 'No', efecto: {} }, { codigo: 'SI', etiqueta: 'Sí', efecto: {} }], porDefecto: 'NO' } as never);
+    cat.costes.push({ codigo: 'CTN_IUI', nombre: 'Índice', clase: 'COSTE_CTN', bloque: 3, iva: true, retencion: true, importe: 1, fundamento: 'x', por: ['DOCUMENTO'], siempreSi: { conmutador: 'IUI_PRUEBA', igual: 'SI' } } as never);
+    expect(validarCatalogo(cat)).toEqual([]);
+    const h = { foliosMatriz: 3, copias: [] };
+    expect(costesDelDocumento(cat, h, F).some((c) => c.codigo === 'CTN_IUI')).toBe(false); // por defecto, no
+    expect(costesDelDocumento(cat, h, F, { conmutadores: { IUI_PRUEBA: 'SI' } }).find((c) => c.codigo === 'CTN_IUI')?.unidades).toBe(1);
+    const malo = structuredClone(cat);
+    (malo.costes.at(-1) as { siempreSi: unknown }).siempreSi = { conmutador: 'IUI_PRUEBA', igual: 'QUIZA' };
+    expect(validarCatalogo(malo).join(' ')).toMatch(/no es una opción/);
+  });
   it('los pasos del cálculo salen como datos, con el importe tras cada paso (para el simulador)', () => {
     const si = del('0510', { bases: { valor: 200000 }, valores: { esVivienda: true } });
     const l = calcularMinuta(CAT, { fecha: F, conceptos: si.conceptos, descuentoPct: 10 }).lineas[0];
@@ -480,6 +492,23 @@ describe('reglas condicionales sobre los hechos del caso', () => {
   it('una opción de la notaría prevalece sobre la regla general', () => {
     const e = del('0510', { bases: { valor: 200000 }, valores: { esVivienda: true } }, { conmutadores: { SIN_25_PRUEBA: 'SIN' } });
     expect(e.conceptos[0].reduccionPct).toBe(0);
+  });
+  it('una regla puede depender de la opción de la notaría (sólo esa regla; las demás siguen)', () => {
+    const c = structuredClone(CAT);
+    c.actos.find((f) => f.id === 'COMPRAVENTA_PRUEBA')!.reglas = [
+      { si: { todas: [{ hecho: 'esVivienda', igual: true }, { conmutador: 'SIN_25_PRUEBA', igual: 'CON' }] }, efecto: { reduccionPct: 25 }, descripcion: 'Vivienda, si la notaría lo aplica', fundamento: 'x' },
+    ];
+    c.conmutadores.find((x) => x.id === 'SIN_25_PRUEBA')!.opciones.forEach((o) => (o.efecto = {}));
+    expect(validarCatalogo(c)).toEqual([]);
+    const h = { bases: { valor: 200000 }, valores: { esVivienda: true } };
+    const con = conceptosDelActo(c, { codigo: '0510', fecha: F, hechos: h }, { conmutadores: { SIN_25_PRUEBA: 'CON' } });
+    const sin = conceptosDelActo(c, { codigo: '0510', fecha: F, hechos: h }, { conmutadores: { SIN_25_PRUEBA: 'SIN' } });
+    expect(con.conceptos[0].reduccionPct).toBe(25);
+    expect(sin.conceptos[0].reduccionPct ?? 0).toBe(0);
+    expect(sin.faltan).toEqual([]); // la opción de la notaría siempre se sabe: no se pregunta
+    const malo = structuredClone(c);
+    malo.actos.find((f) => f.id === 'COMPRAVENTA_PRUEBA')!.reglas![0].si = { conmutador: 'SIN_25_PRUEBA', igual: 'QUIZA' };
+    expect(validarCatalogo(malo).join(' ')).toMatch(/no es una opción del conmutador/);
   });
   it('la validación rechaza hechos no declarados y operadores que no casan', () => {
     const malo = structuredClone(CAT);

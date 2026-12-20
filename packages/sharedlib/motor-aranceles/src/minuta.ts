@@ -416,7 +416,16 @@ export function costesDelDocumento(
   cat: CatalogoArancel,
   hechos: { foliosMatriz?: number | null; copias?: { tipo: 'autorizada' | 'simple'; folios: number; veces?: number }[] | null },
   fecha: string,
+  politica?: { conmutadores?: Record<string, string> },
 ): CosteMinuta[] {
+  // `siempreSi`: lo lleva todo documento sólo si la notaría tiene esa opción (sin elección, la de por defecto).
+  const rige = (id: string): string | null => {
+    const cm = cat.conmutadores.find((x) => x.id === id);
+    if (!cm) return null;
+    const elegida = politica?.conmutadores?.[id];
+    return elegida != null && cm.opciones.some((o) => o.codigo === elegida) ? elegida : cm.porDefecto;
+  };
+  const toca = (c: Coste): boolean => !!c.siempre || (!!c.siempreSi && rige(c.siempreSi.conmutador) === c.siempreSi.igual);
   const autorizadas = (hechos.copias ?? []).filter((c) => c.tipo === 'autorizada');
   const unidadesDe = (por: string): number | null => {
     switch (por) {
@@ -432,10 +441,10 @@ export function costesDelDocumento(
         return null;
     }
   };
-  const codigos = [...new Set(cat.costes.filter((c) => c.siempre && c.por?.length).map((c) => c.codigo))];
+  const codigos = [...new Set(cat.costes.filter((c) => toca(c) && c.por?.length).map((c) => c.codigo))];
   return codigos.flatMap((codigo) => {
     const c = vigenteCoste(cat, codigo, fecha);
-    if (!c?.siempre || !c.por?.length) return [];
+    if (!c || !toca(c) || !c.por?.length) return [];
     const us = c.por.map(unidadesDe);
     if (us.some((u) => u == null)) return [];
     const unidades = (us as number[]).reduce((a, b) => a + b, 0);

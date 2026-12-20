@@ -31,6 +31,8 @@ export function evaluar(c: Condicion, valor: (hecho: string) => ValorHecho, falt
     const v = evaluar(c.no, valor, faltan);
     return v === null ? null : !v;
   }
+  // La opción de la notaría en un conmutador: la da el llamante como «conmutador:ID»; siempre se sabe.
+  if ('conmutador' in c) return valor(`conmutador:${c.conmutador}`) === c.igual;
   const v = valor(c.hecho);
   if (v === null || v === undefined || v === '') {
     faltan.add(c.hecho);
@@ -49,6 +51,7 @@ export function describir(c: Condicion, defs?: Map<string, DefHecho>): string {
   if ('todas' in c) return c.todas.map((x) => describir(x, defs)).join(' y ');
   if ('alguna' in c) return `(${c.alguna.map((x) => describir(x, defs)).join(' o ')})`;
   if ('no' in c) return `no (${describir(c.no, defs)})`;
+  if ('conmutador' in c) return `criterio de la notaría «${c.conmutador}» = ${c.igual}`;
   if ('igual' in c) return typeof c.igual === 'boolean' ? `${n(c.hecho)}: ${c.igual ? 'sí' : 'no'}` : `${n(c.hecho)} = ${c.igual}`;
   if ('distinto' in c) return `${n(c.hecho)} ≠ ${c.distinto}`;
   if ('menorIgual' in c) return `${n(c.hecho)} ≤ ${c.menorIgual}`;

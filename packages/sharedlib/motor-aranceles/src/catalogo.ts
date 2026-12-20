@@ -138,7 +138,9 @@ export type Condicion =
   | { hecho: string; mayorIgual: number }
   | { todas: Condicion[] }
   | { alguna: Condicion[] }
-  | { no: Condicion };
+  | { no: Condicion }
+  /** La opción que la notaría ha elegido en un conmutador (siempre se sabe: sin elección, la de por defecto). */
+  | { conmutador: string; igual: string };
 
 /** Una regla condicional de la fila: si se cumple la condición, el efecto sobre los conceptos principales. */
 export interface ReglaFila {
@@ -258,6 +260,8 @@ export interface Coste {
   por?: PorCoste[] | null;
   /** Se cobra en todo documento con esas unidades (lo pone `costesDelDocumento`). */
   siempre?: boolean;
+  /** Como `siempre`, pero sólo si la notaría tiene esa opción en el conmutador (IUI repercutible, 19-dic-2026). */
+  siempreSi?: { conmutador: string; igual: string } | null;
   /** Importe o tratamiento pendiente de confirmar: la minuta que lo use lo avisa. */
   provisional?: boolean;
   /** Nº de PENDIENTES_JAVIER.xlsx que lo decide. */
@@ -343,15 +347,28 @@ export function filaDelActo(cat: CatalogoArancel, codigo: string): FilaActo | nu
 const EFECTOS = ['apartado', 'reduccionPct', 'basePct', 'noCobrar', 'especial', 'conceptos', 'escala', 'sinRebaja', 'reduccionAdicionalPct', 'folios'];
 const TIPOS_HECHO: TipoHecho[] = ['IMPORTE', 'NUMERO', 'SI_NO', 'OPCION', 'LISTA_IMPORTES'];
 
-function validarCondicion(c: Condicion, donde: string, hechos: Map<string, DefHecho> | null, errores: string[]): void {
+function validarCondicion(
+  c: Condicion,
+  donde: string,
+  hechos: Map<string, DefHecho> | null,
+  errores: string[],
+  conms?: Map<string, Conmutador>,
+): void {
   if (!c || typeof c !== 'object') return void errores.push(`${donde}: condición vacía`);
+  if ('conmutador' in c) {
+    if (!conms) return void errores.push(`${donde}: la condición sobre un conmutador sólo va en las reglas de la fila`);
+    const cm = conms.get(c.conmutador);
+    if (!cm) return void errores.push(`${donde}: el conmutador «${c.conmutador}» no existe`);
+    if (cm && !cm.opciones.some((o) => o.codigo === c.igual)) errores.push(`${donde}: «${String(c.igual)}» no es una opción del conmutador «${c.conmutador}»`);
+    return;
+  }
   if ('todas' in c || 'alguna' in c) {
     const xs = 'todas' in c ? c.todas : c.alguna;
     if (!Array.isArray(xs) || !xs.length) return void errores.push(`${donde}: «todas»/«alguna» sin condiciones`);
-    xs.forEach((x) => validarCondicion(x, donde, hechos, errores));
+    xs.forEach((x) => validarCondicion(x, donde, hechos, errores, conms));
     return;
   }
-  if ('no' in c) return validarCondicion(c.no, donde, hechos, errores);
+  if ('no' in c) return validarCondicion(c.no, donde, hechos, errores, conms);
   const h = (c as { hecho?: string }).hecho;
   const ops = ['igual', 'distinto', 'menorIgual', 'mayorIgual'].filter((k) => k in c);
   if (!h) return void errores.push(`${donde}: condición sin hecho`);
@@ -516,6 +533,7 @@ export function validarCatalogo(cat: CatalogoArancel): string[] {
   }
   const idsEspeciales = new Set(cat.especiales.map((e) => e.id));
   const idsConm = new Set(cat.conmutadores.map((c) => c.id));
+  const conmPorId = new Map(cat.conmutadores.map((c) => [c.id, c] as const));
   const codigos = new Map<string, string>();
   for (const f of cat.actos) {
     const r = f.regimen ?? 'NOTARIOS';
@@ -539,7 +557,7 @@ export function validarCatalogo(cat: CatalogoArancel): string[] {
     }
     (f.reglas ?? []).forEach((r, i) => {
       const donde = `acto ${f.id} · regla ${i + 1}`;
-      validarCondicion(r.si, donde, hechos, errores);
+      validarCondicion(r.si, donde, hechos, errores, conmPorId);
       if (!r.descripcion) errores.push(`${donde}: sin descripción`);
       if (!r.fundamento) errores.push(`${donde}: sin fundamento`);
       if (r.provisional && !r.pregunta) errores.push(`${donde}: provisional sin pregunta`);
@@ -576,6 +594,13 @@ export function validarCatalogo(cat: CatalogoArancel): string[] {
     if (c.clase === 'SUPLIDO' && (c.iva || c.retencion || c.bloque !== 2)) errores.push(`coste ${c.codigo}: un suplido va en el bloque 2, sin IVA ni retención`);
     if (c.bloque === 2 && c.clase !== 'SUPLIDO') errores.push(`coste ${c.codigo}: en el bloque 2 sólo van suplidos`);
     if (c.clase === 'NO_REPERCUTIBLE' && c.importe != null) errores.push(`coste ${c.codigo}: no repercutible con importe`);
+    if (c.siempreSi) {
+      const cm = conmPorId.get(c.siempreSi.conmutador);
+      if (!cm) errores.push(`coste ${c.codigo}: siempreSi sobre un conmutador que no existe («${c.siempreSi.conmutador}»)`);
+      else if (!cm.opciones.some((o) => o.codigo === c.siempreSi!.igual)) errores.push(`coste ${c.codigo}: «${c.siempreSi.igual}» no es una opción de «${cm.id}»`);
+      if (c.siempre) errores.push(`coste ${c.codigo}: siempre y siempreSi a la vez`);
+      if (!c.por?.length) errores.push(`coste ${c.codigo}: siempreSi sin «por» (no se sabe cuántas unidades poner)`);
+    }
   }
   for (const c of cat.conmutadores) {
     const cods = c.opciones.map((o) => o.codigo);

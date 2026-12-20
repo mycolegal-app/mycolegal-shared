@@ -112,6 +112,12 @@ export function opcionDe(
 
 type Marca = { id: string; opcion: string; porDefecto: boolean };
 
+/** El código de la opción que rige en un conmutador (para las condiciones de las reglas). */
+function opcionDeId(cat: CatalogoArancel, id: string, politica?: Politica): string | null {
+  const c = cat.conmutadores.find((x) => x.id === id);
+  return c ? opcionDe(c, politica).codigo : null;
+}
+
 function aplicarEfecto(c: ConceptoMinuta, e: Efecto, marca: Marca | null, regla?: string): ConceptoMinuta {
   const r: ConceptoMinuta = { ...c };
   if (marca) r.conmutadores = [...(c.conmutadores ?? []), marca];
@@ -258,7 +264,7 @@ export function conceptosDelActo(
   const aplicables: { r: ReglaFila; desc: string }[] = [];
   for (const r of fila.reglas ?? []) {
     const faltan = new Set<string>();
-    const v = evaluar(r.si, (n) => valorDe(h, n), faltan);
+    const v = evaluar(r.si, (n) => (n.startsWith('conmutador:') ? opcionDeId(cat, n.slice(11), politica) : valorDe(h, n)), faltan);
     const condicion = describir(r.si, defs);
     reglasEvaluadas.push({
       descripcion: r.descripcion,
@@ -455,6 +461,7 @@ export function hechosDeLaFila(cat: CatalogoArancel, fila: FilaActo): DefHecho[]
     if ('todas' in c) c.todas.forEach(deCond);
     else if ('alguna' in c) c.alguna.forEach(deCond);
     else if ('no' in c) deCond(c.no);
+    else if ('conmutador' in c) return;
     else nombres.add(c.hecho);
   };
   for (const c of [...fila.conceptos, ...(fila.adicionales ?? [])]) {
