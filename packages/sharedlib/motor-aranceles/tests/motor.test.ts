@@ -7,6 +7,8 @@ import {
   horquilla,
   validarCatalogo,
   costesDelDocumento,
+  desistimientoDe,
+  DESISTIMIENTO_NORMA,
   catalogoDesdeJson,
   cargarCatalogoArancel,
   anyosOFraccion,
@@ -538,5 +540,93 @@ describe('política de la notaría', () => {
     expect(await cargarPolitica({ orgPoliticaMinutacion: { findUnique: async () => null } }, 'o')).toEqual({});
     const sinTabla = { orgPoliticaMinutacion: { findUnique: async () => Promise.reject(Object.assign(new Error(), { code: 'P2021' })) } };
     expect(await cargarPolitica(sinTabla, 'o')).toEqual({});
+  });
+});
+
+describe('desistimiento (norma general 7.ª): documento redactado que no llega a autorizarse', () => {
+  const conDesist = () => {
+    const c = structuredClone(CAT);
+    c.conmutadores.push({
+      id: 'DESISTIMIENTO',
+      pregunta: 'Documento no autorizado por desistimiento, ¿sobre qué derechos de la matriz se cobra la mitad?',
+      ambito: { documento: true },
+      opciones: [
+        { codigo: 'SOLO_MATRIZ', etiqueta: 'La mitad del número 1 o 2', efecto: { desistimiento: { pct: 50, apartados: ['1', '2'] } } },
+        { codigo: 'SOBRE_TODO', etiqueta: 'La mitad del número 1 o 2 y del exceso de folios (número 7)', efecto: { desistimiento: { pct: 50, apartados: ['1', '2', '7'] } } },
+      ],
+      porDefecto: 'SOLO_MATRIZ',
+    } as never);
+    return c;
+  };
+  const h: Hechos = { bases: { valor: 200000 }, foliosMatriz: 9, copias: [{ tipo: 'autorizada', folios: 9 }] };
+  const imp = (m: ReturnType<typeof calcularMinuta>, ap: string) => m.lineas.find((l) => l.apartado === ap)!.importe;
+
+  it('sin conmutador en el catálogo rige la norma: la mitad de los números 1 y 2', () => {
+    expect(desistimientoDe(CAT)).toEqual(DESISTIMIENTO_NORMA);
+    expect(DESISTIMIENTO_NORMA).toEqual({ pct: 50, apartados: ['1', '2'], conmutador: null });
+  });
+  it('por defecto (SOLO_MATRIZ): la mitad del número 2; folios, copias y lo demás no se cobran', () => {
+    const c = conDesist();
+    expect(validarCatalogo(c)).toEqual([]);
+    const e = conceptosDelActo(c, { codigo: '0510', hechos: h, fecha: F });
+    const normal = calcularMinuta(c, { fecha: F, conceptos: e.conceptos });
+    const d = desistimientoDe(c);
+    expect(d.conmutador).toMatchObject({ id: 'DESISTIMIENTO', opcion: 'SOLO_MATRIZ', porDefecto: true });
+    const m = calcularMinuta(c, { fecha: F, conceptos: e.conceptos, desistimiento: d });
+    expect(imp(m, '2')).toBe(euros(micro(imp(normal, '2')) / 2n));
+    expect(imp(normal, '7')).toBeGreaterThan(0);
+    expect(imp(m, '7')).toBe(0);
+    expect(imp(m, '4.1')).toBe(0);
+    expect(m.lineas.find((l) => l.apartado === '7')!.pasos.at(-1)!.tipo).toBe('desistimiento');
+    expect(m.desistimiento?.conmutador?.opcion).toBe('SOLO_MATRIZ');
+    expect(m.avisos.some((a) => a.startsWith('Documento no autorizado por desistimiento'))).toBe(true);
+    expect(normal.desistimiento).toBeNull();
+  });
+  it('SOBRE_TODO: también la mitad del número 7; las copias siguen sin cobrarse', () => {
+    const c = conDesist();
+    const e = conceptosDelActo(c, { codigo: '0510', hechos: h, fecha: F });
+    const normal = calcularMinuta(c, { fecha: F, conceptos: e.conceptos });
+    const m = calcularMinuta(c, { fecha: F, conceptos: e.conceptos, desistimiento: desistimientoDe(c, { conmutadores: { DESISTIMIENTO: 'SOBRE_TODO' } }) });
+    expect(imp(m, '7')).toBe(euros(micro(imp(normal, '7')) / 2n));
+    expect(imp(m, '4.1')).toBe(0);
+  });
+  it('la mitad es de lo que valdría la línea autorizada, ya con su mínimo', () => {
+    const c = conDesist();
+    const linea: ConceptoMinuta = { apartado: '2', concepto: 'Base pequeña', base: 1000 };
+    const normal = calcularMinuta(c, { fecha: F, conceptos: [linea] });
+    const m = calcularMinuta(c, { fecha: F, conceptos: [linea], desistimiento: desistimientoDe(c) });
+    expect(m.lineas[0].importe).toBe(euros(micro(normal.lineas[0].importe) / 2n));
+  });
+  it('el descuento de la notaría se aplica encima, sin el mínimo tras el descuento', () => {
+    const c = conDesist();
+    const linea: ConceptoMinuta = { apartado: '2', concepto: 'Con suelo', base: 1000, minimo: 30.050605, minimoTrasDescuento: true };
+    const m = calcularMinuta(c, { fecha: F, conceptos: [linea], desistimiento: desistimientoDe(c), descuentoPct: 10 });
+    expect(m.lineas[0].descuento).toBeGreaterThan(0);
+    expect(m.lineas[0].importe).toBeLessThan(m.lineas[0].importeBruto);
+  });
+  it('un arancel especial de importe fijo se cobra a la mitad', () => {
+    const c = conDesist();
+    const e = conceptosDelActo(c, { codigo: '0510', fecha: F, hechos: { bases: { valor: 120000 }, valores: { esVivienda: true, vpoPrimeraTransmision: true, m2Utiles: 85 } } });
+    const m = calcularMinuta(c, { fecha: F, conceptos: e.conceptos, especiales: e.especiales, desistimiento: desistimientoDe(c) });
+    expect(m.bloques.arancel).toBe(30.02);
+  });
+  it('costes de todo documento: con desistimiento no se supone ninguno', () => {
+    expect(costesDelDocumento(CAT, { foliosMatriz: 9, copias: [{ tipo: 'autorizada', folios: 9 }], desistimiento: true }, F)).toEqual([]);
+  });
+  it('validación: el desistimiento sólo en un conmutador de ámbito documento, y ese ámbito sólo con él', () => {
+    const regla = conDesist();
+    regla.actos.find((f) => f.id === 'COMPRAVENTA_PRUEBA')!.reglas = [
+      { si: { hecho: 'esVivienda', igual: true }, efecto: { desistimiento: { pct: 50, apartados: ['2'] } }, descripcion: 'x', fundamento: 'x' },
+    ];
+    expect(validarCatalogo(regla).join(' ')).toMatch(/sólo va en un conmutador de ámbito documento/);
+    const global = conDesist();
+    (global.conmutadores.at(-1) as { ambito: object }).ambito = { global: true };
+    expect(validarCatalogo(global).join(' ')).toMatch(/sólo va en un conmutador de ámbito documento/);
+    const sinEfecto = conDesist();
+    (sinEfecto.conmutadores.at(-1)!.opciones[0] as { efecto: object }).efecto = {};
+    expect(validarCatalogo(sinEfecto).join(' ')).toMatch(/lleva el efecto desistimiento/);
+    const pct = conDesist();
+    (pct.conmutadores.at(-1)!.opciones[0].efecto as { desistimiento: { pct: number } }).desistimiento.pct = 150;
+    expect(validarCatalogo(pct).join(' ')).toMatch(/% no válido/);
   });
 });

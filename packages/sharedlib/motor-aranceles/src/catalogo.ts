@@ -288,13 +288,19 @@ export interface Efecto {
   reduccionAdicionalPct?: number;
   /** Otras franquicias de folios para el acto (cancelación por caducidad: como cualquier documento). Sólo en reglas. */
   folios?: FoliosFila | null;
+  /**
+   * Documento redactado que no llega a autorizarse por desistimiento (Arancel, Anexo II, norma general 7.ª): se cobra
+   * `pct` de las líneas de esos apartados (prefijos: «1» = todo el número 1) y de los especiales de importe fijo; el
+   * resto del Arancel no se cobra. Sólo en un conmutador de ámbito `documento` (lo aplica `calcularMinuta`).
+   */
+  desistimiento?: { pct: number; apartados: string[] } | null;
 }
 
 export interface Conmutador {
   id: string;
   pregunta: string;
   /** A qué conceptos afecta: los de un apartado (y su variante), los de unos actos o todos. */
-  ambito: { apartado?: string; variante?: string; actos?: string[]; global?: boolean };
+  ambito: { apartado?: string; variante?: string; actos?: string[]; global?: boolean; documento?: boolean };
   opciones: { codigo: string; etiqueta: string; efecto: Efecto; doctrina?: string[]; aviso?: string | null }[];
   porDefecto: string;
   porDefectoFundamento?: string;
@@ -344,7 +350,7 @@ export function filaDelActo(cat: CatalogoArancel, codigo: string): FilaActo | nu
 // ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 // Validación: la misma idea que `build_catalogs.py` (un error de escritura aborta, no llega a una minuta).
 
-const EFECTOS = ['apartado', 'reduccionPct', 'basePct', 'noCobrar', 'especial', 'conceptos', 'escala', 'sinRebaja', 'reduccionAdicionalPct', 'folios'];
+const EFECTOS = ['apartado', 'reduccionPct', 'basePct', 'noCobrar', 'especial', 'conceptos', 'escala', 'sinRebaja', 'reduccionAdicionalPct', 'folios', 'desistimiento'];
 const TIPOS_HECHO: TipoHecho[] = ['IMPORTE', 'NUMERO', 'SI_NO', 'OPCION', 'LISTA_IMPORTES'];
 
 function validarCondicion(
@@ -565,6 +571,7 @@ export function validarCatalogo(cat: CatalogoArancel): string[] {
       if (r.efecto?.especial && !idsEspeciales.has(r.efecto.especial)) errores.push(`${donde}: especial «${r.efecto.especial}» no existe`);
       if (r.efecto?.apartado && !k.has(r.efecto.apartado)) errores.push(`${donde}: apartado «${r.efecto.apartado}» no existe`);
       if (r.efecto?.reduccionAdicionalPct != null && !pctValido(r.efecto.reduccionAdicionalPct)) errores.push(`${donde}: reducción adicional no válida`);
+      if (r.efecto?.desistimiento != null) errores.push(`${donde}: el desistimiento sólo va en un conmutador de ámbito documento`);
       for (const ix of r.conceptos ?? []) if (!f.conceptos?.[ix]) errores.push(`${donde}: concepto ${ix} no existe`);
       for (const ix of r.adicionales ?? []) if (!f.adicionales?.[ix]) errores.push(`${donde}: adicional ${ix} no existe`);
     });
@@ -614,7 +621,19 @@ export function validarCatalogo(cat: CatalogoArancel): string[] {
       if (e.apartado && !todas.has(e.apartado)) errores.push(`conmutador ${c.id} · ${o.codigo}: apartado «${e.apartado}» no existe`);
       if (e.escala && !todas.has(e.escala) && ![...todas].some((k) => k.startsWith(`${e.escala}.`))) errores.push(`conmutador ${c.id} · ${o.codigo}: escala «${e.escala}» no existe`);
       if (e.especial && !idsEspeciales.has(e.especial)) errores.push(`conmutador ${c.id} · ${o.codigo}: especial «${e.especial}» no existe`);
+      if (c.ambito.documento) {
+        const d = e.desistimiento;
+        if (!d) errores.push(`conmutador ${c.id} · ${o.codigo}: un conmutador de ámbito documento lleva el efecto desistimiento`);
+        else {
+          if (!pctValido(d.pct)) errores.push(`conmutador ${c.id} · ${o.codigo}: desistimiento con un % no válido`);
+          if (!Array.isArray(d.apartados) || !d.apartados.length || d.apartados.some((a) => typeof a !== 'string' || !a))
+            errores.push(`conmutador ${c.id} · ${o.codigo}: desistimiento sin apartados`);
+        }
+        if (claveEf.some((k) => k !== 'desistimiento')) errores.push(`conmutador ${c.id} · ${o.codigo}: un conmutador de ámbito documento sólo lleva el efecto desistimiento`);
+      } else if (e.desistimiento != null) errores.push(`conmutador ${c.id} · ${o.codigo}: el desistimiento sólo va en un conmutador de ámbito documento`);
     }
+    if (c.ambito.documento && (c.ambito.global || c.ambito.apartado || c.ambito.actos?.length))
+      errores.push(`conmutador ${c.id}: el ámbito documento no se combina con otro`);
   }
   return errores;
 }

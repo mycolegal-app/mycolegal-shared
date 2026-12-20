@@ -92,6 +92,37 @@ export interface EncargoMinuta {
   retencionPct?: number | null;
   /** Sin impuesto indirecto (operación exenta o no sujeta). */
   sinImpuesto?: boolean;
+  /**
+   * El documento se redactó y no llegó a autorizarse por desistimiento (Arancel, Anexo II, norma general 7.ª). Lo da
+   * `desistimientoDe(cat, politica)` con el criterio de la notaría; sin él (o `null`), la minuta es la del documento
+   * autorizado. Las líneas de los apartados indicados y los especiales de importe fijo se cobran al `pct`; el resto del
+   * Arancel no se cobra. Los costes los pone la app: sólo los gastos ya anticipados (`costesDelDocumento` no supone
+   * ninguno si se le pasa `desistimiento: true`).
+   */
+  desistimiento?: Desistimiento | null;
+}
+
+/** El criterio de desistimiento que rige para una minuta (de `desistimientoDe`). */
+export interface Desistimiento {
+  pct: number;
+  /** Prefijos de apartado que se cobran al `pct` («1» = todo el número 1). */
+  apartados: string[];
+  /** El conmutador y la opción que lo deciden (sin conmutador en el catálogo, `null`: se aplica la norma, números 1 y 2). */
+  conmutador?: { id: string; opcion: string; porDefecto: boolean; etiqueta: string; aviso: string | null } | null;
+}
+
+/** Desistimiento por defecto si el catálogo no trae el conmutador: la mitad de los derechos de la matriz (números 1 y 2). */
+export const DESISTIMIENTO_NORMA: Desistimiento = { pct: 50, apartados: ['1', '2'], conmutador: null };
+
+/** El criterio de desistimiento de la notaría: el conmutador de ámbito documento con el efecto `desistimiento`. */
+export function desistimientoDe(cat: CatalogoArancel, politica?: { conmutadores?: Record<string, string> }): Desistimiento {
+  const cm = cat.conmutadores.find((c) => c.ambito.documento && c.opciones.some((o) => o.efecto?.desistimiento));
+  if (!cm) return { ...DESISTIMIENTO_NORMA, apartados: [...DESISTIMIENTO_NORMA.apartados] };
+  const elegida = politica?.conmutadores?.[cm.id];
+  const valida = elegida != null ? cm.opciones.find((o) => o.codigo === elegida) : undefined;
+  const o = valida ?? cm.opciones.find((x) => x.codigo === cm.porDefecto)!;
+  const d = o.efecto?.desistimiento ?? DESISTIMIENTO_NORMA;
+  return { pct: d.pct, apartados: [...d.apartados], conmutador: { id: cm.id, opcion: o.codigo, porDefecto: !valida, etiqueta: o.etiqueta, aviso: o.aviso ?? null } };
 }
 
 /**
@@ -114,6 +145,7 @@ export interface PasoCalculo {
     | 'incluido'
     | 'ajuste'
     | 'descuento'
+    | 'desistimiento'
     | 'noCobrar';
   texto: string;
   importe: number;
@@ -171,6 +203,8 @@ export interface Minuta {
   /** Algún concepto no se ha podido calcular (falta un dato o una cifra en el catálogo). */
   completa: boolean;
   avisos: string[];
+  /** Minuta de un documento no autorizado por desistimiento: el criterio aplicado (para rotularla). */
+  desistimiento?: Desistimiento | null;
 }
 
 const eur = (m: Micro, d: 2 | 6 = 2) => formatoEur(m, d);
@@ -372,6 +406,35 @@ function aplicarEspeciales(cat: CatalogoArancel, encargo: EncargoMinuta, interna
   return salida;
 }
 
+/**
+ * Desistimiento (norma general 7.ª): las líneas de los apartados del criterio y los especiales de importe fijo, al `pct`
+ * de lo que valdrían en el documento autorizado (ya con su mínimo, rebaja y especial); las demás del Arancel, a 0. Va
+ * tras los especiales y antes del descuento; sin mínimo tras el descuento en las líneas reducidas.
+ */
+function aplicarDesistimiento(d: Desistimiento, internas: Interna[], avisos: string[]): void {
+  const etiqueta = d.conmutador ? ` (${d.conmutador.etiqueta})` : '';
+  for (const i of internas) {
+    if (i.bruto === BigInt(0)) continue;
+    const ap = i.c.apartado;
+    const esp = i.c.especial;
+    const deEspecial = !!esp && (ap === esp || ap === `${esp}.ajuste`);
+    if (deEspecial || absorbido(ap, d.apartados)) {
+      const cobra = i.bruto - pct(i.bruto, 100 - d.pct);
+      i.bruto = cobra;
+      i.minimoTrasDescuento = null;
+      marcar(i, 'desistimiento', `documento no autorizado por desistimiento: el ${d.pct} %${etiqueta}`, cobra);
+    } else {
+      i.bruto = BigInt(0);
+      i.minimoTrasDescuento = null;
+      marcar(i, 'desistimiento', `documento no autorizado por desistimiento: no se cobra${etiqueta}`, BigInt(0));
+    }
+  }
+  const lista = d.apartados.join(', ').replace(/, ([^,]*)$/, ' y $1');
+  const nums = d.apartados.length > 1 ? `los números ${lista}` : `el número ${lista}`;
+  avisos.push(`Documento no autorizado por desistimiento${etiqueta}: se cobra el ${d.pct} % de ${nums} (y de los aranceles especiales de importe fijo); el resto del Arancel no se cobra. Sólo se repercuten los gastos ya anticipados.`);
+  if (d.conmutador?.aviso) avisos.push(d.conmutador.aviso);
+}
+
 function lineaCoste(cat: CatalogoArancel, fecha: string, c: CosteMinuta, avisos: string[]): (LineaCoste & { micro: Micro }) | null {
   const def: Coste | undefined = c.codigo ? vigenteCoste(cat, c.codigo, fecha) : undefined;
   // Un coste propio del despacho (código que no está en el catálogo) con su precio es normal: no se avisa. Si no trae
@@ -414,10 +477,12 @@ function vigenteCoste(cat: CatalogoArancel, codigo: string, fecha: string): Cost
  */
 export function costesDelDocumento(
   cat: CatalogoArancel,
-  hechos: { foliosMatriz?: number | null; copias?: { tipo: 'autorizada' | 'simple'; folios: number; veces?: number }[] | null },
+  hechos: { foliosMatriz?: number | null; copias?: { tipo: 'autorizada' | 'simple'; folios: number; veces?: number }[] | null; desistimiento?: boolean | null },
   fecha: string,
   politica?: { conmutadores?: Record<string, string> },
 ): CosteMinuta[] {
+  // Documento no autorizado (desistimiento): no se supone ningún coste; sólo los gastos anticipados, que pone la app.
+  if (hechos.desistimiento) return [];
   // `siempreSi`: lo lleva todo documento sólo si la notaría tiene esa opción (sin elección, la de por defecto).
   const rige = (id: string): string | null => {
     const cm = cat.conmutadores.find((x) => x.id === id);
@@ -457,6 +522,7 @@ export function calcularMinuta(cat: CatalogoArancel, encargo: EncargoMinuta): Mi
   const avisos: string[] = [];
   let internas = encargo.conceptos.map((c) => calcularConcepto(cat, encargo.fecha, c, avisos));
   internas = aplicarEspeciales(cat, encargo, internas, avisos);
+  if (encargo.desistimiento) aplicarDesistimiento(encargo.desistimiento, internas, avisos);
 
   // Descuento: el pedido, cortado al máximo de cada régimen.
   const ambito = encargo.descuentoAmbito ?? 'TODOS';
@@ -553,6 +619,7 @@ export function calcularMinuta(cat: CatalogoArancel, encargo: EncargoMinuta): Mi
     total: euros(total),
     completa: lineas.every((l) => l.calculado),
     avisos,
+    desistimiento: encargo.desistimiento ?? null,
   };
 }
 
