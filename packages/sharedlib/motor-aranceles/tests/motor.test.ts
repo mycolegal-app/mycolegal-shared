@@ -438,6 +438,33 @@ describe('reglas condicionales sobre los hechos del caso', () => {
     const m = calcularMinuta(cat, { fecha: F, conceptos: [], costes: r });
     expect(m.avisos.some((a) => a.includes('Nº 157'))).toBe(true);
   });
+  it('copia autorizada electrónica (con CSV): número 4 como la de papel; timbre electrónico y gestión por folio, sin papel ni sello', () => {
+    const extra = (c: object) => c as never;
+    const cat = {
+      ...CAT,
+      costes: CAT.costes
+        .map((c) => (c.codigo === 'SELLO' ? { ...c, por: extra(['COPIA_AUTORIZADA']), siempre: true } : c))
+        .concat([
+          { codigo: 'PAPEL_TIMBRADO', nombre: 'Papel timbrado', clase: 'SUPLIDO', bloque: 2, iva: false, retencion: false, importe: 0.15, fundamento: 'x', por: ['FOLIO_MATRIZ', 'FOLIO_COPIA_AUTORIZADA'], siempre: true },
+          { codigo: 'TIMBRE_ELEC', nombre: 'Timbre del folio electrónico', clase: 'SUPLIDO', bloque: 2, iva: false, retencion: false, importe: 0.15, fundamento: 'x', por: ['FOLIO_COPIA_ELECTRONICA'], siempre: true },
+          { codigo: 'GESTION_ELEC', nombre: 'Gestión del timbre electrónico', clase: 'COSTE_CTN', bloque: 3, iva: true, retencion: true, importe: 0.01, fundamento: 'x', por: ['FOLIO_COPIA_ELECTRONICA'], siempre: true },
+        ] as never[]),
+    };
+    expect(validarCatalogo(cat)).toEqual(validarCatalogo(CAT));
+    // Escritura de 9 folios: una copia autorizada en papel y la electrónica con CSV para la Agencia Tributaria.
+    const copias = [{ tipo: 'autorizada' as const, folios: 9 }, { tipo: 'autorizada' as const, folios: 9, electronica: true }];
+    const r = costesDelDocumento(cat, { foliosMatriz: 9, copias }, F);
+    expect(r.map((c) => [c.codigo, c.unidades]).sort()).toEqual([['GESTION_ELEC', 9], ['PAPEL_TIMBRADO', 18], ['SELLO', 1], ['TIMBRE_ELEC', 9]]);
+    // Sólo la electrónica: ni sello ni papel de copia.
+    const solo = costesDelDocumento(cat, { foliosMatriz: 9, copias: [copias[1]] }, F);
+    expect(solo.map((c) => [c.codigo, c.unidades]).sort()).toEqual([['GESTION_ELEC', 9], ['PAPEL_TIMBRADO', 9], ['TIMBRE_ELEC', 9]]);
+    // El arancel de la copia no cambia: mismas líneas del 4.1 con o sin `electronica`.
+    const papel = conceptosDeCopia(cat, copias[0], F);
+    const elec = conceptosDeCopia(cat, copias[1], F);
+    expect(elec.map((l) => [l.apartado, l.unidades])).toEqual(papel.map((l) => [l.apartado, l.unidades]));
+    expect(elec[0].concepto).toBe('Copia autorizada electrónica');
+    expect(calcularMinuta(cat, { fecha: F, conceptos: elec }).bloques.arancel).toBe(calcularMinuta(cat, { fecha: F, conceptos: papel }).bloques.arancel);
+  });
   it('un coste que sólo va en todo documento si la notaría lo elige (siempreSi)', () => {
     const cat = structuredClone(CAT);
     cat.conmutadores.push({ id: 'IUI_PRUEBA', pregunta: '¿Se repercute?', ambito: { global: true }, opciones: [{ codigo: 'NO', etiqueta: 'No', efecto: {} }, { codigo: 'SI', etiqueta: 'Sí', efecto: {} }], porDefecto: 'NO' } as never);

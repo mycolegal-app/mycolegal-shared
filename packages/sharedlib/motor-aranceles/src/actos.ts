@@ -33,6 +33,12 @@ export interface Copia {
   archivo?: boolean;
   /** La piden las oficinas del Estado, CCAA o corporaciones locales al archivero (4.4). */
   administracion?: boolean;
+  /**
+   * Copia autorizada electrónica (con CSV): se cobra igual por el número 4, pero lleva el timbre del folio electrónico y
+   * su gestión en lugar del papel timbrado y el sello de seguridad (`costesDelDocumento`). Es la que va con la ficha a la
+   * Agencia Tributaria de Andalucía desde el 1-1-2027 y en Castilla-La Mancha.
+   */
+  electronica?: boolean;
   concepto?: string;
 }
 
@@ -402,7 +408,7 @@ export function conceptosDeCopia(
   avisos: string[] = [],
 ): ConceptoMinuta[] {
   const apartado = cp.tipo === 'autorizada' ? '4.1' : '4.2';
-  const nombre = cp.concepto ?? (cp.tipo === 'autorizada' ? 'Copia autorizada' : 'Copia simple');
+  const nombre = cp.concepto ?? (cp.tipo === 'autorizada' ? (cp.electronica ? 'Copia autorizada electrónica' : 'Copia autorizada') : 'Copia simple');
   if (cp.administracion) return [{ ...comun, apartado: '4.4', concepto: `${nombre} (a instancia de la Administración)`, unidades: cp.folios } as ConceptoMinuta];
   const folios = cobraHasta != null ? Math.min(Math.ceil(cp.folios), cobraHasta) : cp.folios;
   const lineas: ConceptoMinuta[] = [];

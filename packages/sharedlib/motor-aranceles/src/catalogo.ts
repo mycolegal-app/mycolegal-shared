@@ -240,8 +240,18 @@ export interface Especial {
 
 export type ClaseCoste = 'SUPLIDO' | 'COSTE_CTN' | 'EXTRA_LIBRE' | 'ARANCEL_LIMITADO' | 'NO_REPERCUTIBLE';
 
-/** Por qué se cobra un coste de todo documento: sus unidades. SERVICIO = de un trámite (no se supone). */
-export type PorCoste = 'FOLIO_MATRIZ' | 'FOLIO_COPIA_AUTORIZADA' | 'COPIA_AUTORIZADA' | 'DOCUMENTO' | 'SERVICIO';
+/**
+ * Por qué se cobra un coste de todo documento: sus unidades. SERVICIO = de un trámite (no se supone). Las de copia
+ * autorizada cuentan sólo las de papel; las de copia electrónica, sólo las autorizadas electrónicas (con CSV).
+ */
+export type PorCoste =
+  | 'FOLIO_MATRIZ'
+  | 'FOLIO_COPIA_AUTORIZADA'
+  | 'COPIA_AUTORIZADA'
+  | 'FOLIO_COPIA_ELECTRONICA'
+  | 'COPIA_ELECTRONICA'
+  | 'DOCUMENTO'
+  | 'SERVICIO';
 
 /** Suplido o coste fuera del Arancel: `arancel_costes.md`. */
 export interface Coste {

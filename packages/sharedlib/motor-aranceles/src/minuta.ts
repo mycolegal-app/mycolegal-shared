@@ -477,7 +477,11 @@ function vigenteCoste(cat: CatalogoArancel, codigo: string, fecha: string): Cost
  */
 export function costesDelDocumento(
   cat: CatalogoArancel,
-  hechos: { foliosMatriz?: number | null; copias?: { tipo: 'autorizada' | 'simple'; folios: number; veces?: number }[] | null; desistimiento?: boolean | null },
+  hechos: {
+    foliosMatriz?: number | null;
+    copias?: { tipo: 'autorizada' | 'simple'; folios: number; veces?: number; electronica?: boolean | null }[] | null;
+    desistimiento?: boolean | null;
+  },
   fecha: string,
   politica?: { conmutadores?: Record<string, string> },
 ): CosteMinuta[] {
@@ -491,7 +495,9 @@ export function costesDelDocumento(
     return elegida != null && cm.opciones.some((o) => o.codigo === elegida) ? elegida : cm.porDefecto;
   };
   const toca = (c: Coste): boolean => !!c.siempre || (!!c.siempreSi && rige(c.siempreSi.conmutador) === c.siempreSi.igual);
-  const autorizadas = (hechos.copias ?? []).filter((c) => c.tipo === 'autorizada');
+  // Las autorizadas de papel llevan papel timbrado y sello; las electrónicas (con CSV), el timbre del folio electrónico.
+  const autorizadas = (hechos.copias ?? []).filter((c) => c.tipo === 'autorizada' && !c.electronica);
+  const electronicas = (hechos.copias ?? []).filter((c) => c.tipo === 'autorizada' && !!c.electronica);
   const unidadesDe = (por: string): number | null => {
     switch (por) {
       case 'FOLIO_MATRIZ':
@@ -500,6 +506,10 @@ export function costesDelDocumento(
         return autorizadas.reduce((a, c) => a + c.folios * (c.veces ?? 1), 0);
       case 'COPIA_AUTORIZADA':
         return autorizadas.reduce((a, c) => a + (c.veces ?? 1), 0);
+      case 'FOLIO_COPIA_ELECTRONICA':
+        return electronicas.reduce((a, c) => a + c.folios * (c.veces ?? 1), 0);
+      case 'COPIA_ELECTRONICA':
+        return electronicas.reduce((a, c) => a + (c.veces ?? 1), 0);
       case 'DOCUMENTO':
         return 1;
       default:
