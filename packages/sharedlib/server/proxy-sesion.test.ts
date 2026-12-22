@@ -58,6 +58,12 @@ describe('crearProxyDeSesion — páginas', () => {
     expect(new URL(r.headers.get('location')!).searchParams.has('returnTo')).toBe(false);
   });
 
+  it('ruta con doble barra (//evil.com): sin returnTo, nunca a otro origen', async () => {
+    const r = await proxy(new NextRequest('http://consultor.mycolegal.local//evil.com/x'));
+    expect(aLogin(r)).toBe(true);
+    expect(new URL(r.headers.get('location')!).searchParams.has('returnTo')).toBe(false);
+  });
+
   it('token caducado: también con returnTo', async () => {
     const r = await proxy(peticion('/consultas', { cookie: await token(USUARIO, -30) }));
     expect(new URL(r.headers.get('location')!).searchParams.get('returnTo')).toBe('/consultas');

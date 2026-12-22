@@ -138,7 +138,10 @@ export function crearProxyDeSesion(opciones: OpcionesProxySesion = {}) {
       // Página sin sesión: el login vuelve luego a la página pedida (`returnTo`,
       // que el LoginForm compartido valida: solo rutas relativas del mismo origen).
       // Así un enlace directo de un correo lleva al documento tras entrar (22-dic).
-      const destino = !esApi && request.method === 'GET' ? pathname + request.nextUrl.search : '/';
+      // Nunca una ruta que el navegador leería como de otro origen («//evil.com», «/\\evil.com»):
+      // el LoginForm ya la rechaza, pero aquí tampoco se propone.
+      const relativa = !pathname.startsWith('//') && !pathname.startsWith('/\\');
+      const destino = !esApi && request.method === 'GET' && relativa ? pathname + request.nextUrl.search : '/';
       return denegar(
         401,
         'UNAUTHORIZED',
