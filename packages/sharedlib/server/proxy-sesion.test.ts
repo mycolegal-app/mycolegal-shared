@@ -46,6 +46,23 @@ describe('crearProxyDeSesion — páginas', () => {
     expect(aLogin(await proxy(peticion('/consultas')))).toBe(true);
   });
 
+  it('sin sesión: el login lleva returnTo con la página pedida (ruta + query)', async () => {
+    const r = await proxy(peticion('/resoluciones/abc?tab=1'));
+    expect(aLogin(r)).toBe(true);
+    expect(new URL(r.headers.get('location')!).searchParams.get('returnTo')).toBe('/resoluciones/abc?tab=1');
+  });
+
+  it('sin sesión en la raíz: sin returnTo', async () => {
+    const r = await proxy(peticion('/'));
+    expect(aLogin(r)).toBe(true);
+    expect(new URL(r.headers.get('location')!).searchParams.has('returnTo')).toBe(false);
+  });
+
+  it('token caducado: también con returnTo', async () => {
+    const r = await proxy(peticion('/consultas', { cookie: await token(USUARIO, -30) }));
+    expect(new URL(r.headers.get('location')!).searchParams.get('returnTo')).toBe('/consultas');
+  });
+
   // El caso que motivó todo esto (consultor, 20-nov-2026): cookie presente,
   // token caducado. Antes se servía la página.
   it('token CADUCADO con la cookie aún viva: al login, no se sirve la página', async () => {

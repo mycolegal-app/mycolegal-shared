@@ -135,7 +135,16 @@ export function crearProxyDeSesion(opciones: OpcionesProxySesion = {}) {
 
     if (!payload) {
       if (esApi && api === 'delegar') return NextResponse.next();
-      return denegar(401, 'UNAUTHORIZED', token ? MSG_SESION_INVALIDA : MSG_SIN_SESION);
+      // Página sin sesión: el login vuelve luego a la página pedida (`returnTo`,
+      // que el LoginForm compartido valida: solo rutas relativas del mismo origen).
+      // Así un enlace directo de un correo lleva al documento tras entrar (22-dic).
+      const destino = !esApi && request.method === 'GET' ? pathname + request.nextUrl.search : '/';
+      return denegar(
+        401,
+        'UNAUTHORIZED',
+        token ? MSG_SESION_INVALIDA : MSG_SIN_SESION,
+        destino !== '/' ? { returnTo: destino } : undefined,
+      );
     }
 
     if (bloquearOrgEnBaja && bloqueadaPorOrgEnBaja(payload, request)) {
