@@ -329,6 +329,62 @@ export interface CatalogoArancel {
   conmutadores: Conmutador[];
   /** Los hechos que el catálogo puede pedir. */
   hechos?: DefHecho[];
+  /** Dónde y desde cuándo la copia que acompaña a la ficha fiscal es una copia autorizada electrónica con CSV. */
+  copiaElectronica?: ReglaCopiaElectronica[];
+}
+
+/**
+ * Una regla fechada de la copia autorizada electrónica (`arancel_costes.md`, `arancelCopiaElectronica`): en la comunidad
+ * `ccaa`, los documentos autorizados desde `vigenteDesde` que se remiten con la ficha a la administración tributaria
+ * llevan copia autorizada electrónica con CSV en lugar de copia simple. El motor no lo decide solo: la app pregunta con
+ * `copiaElectronicaExigida` y, si toca, marca la copia con `electronica: true`.
+ */
+export interface ReglaCopiaElectronica {
+  id: string;
+  /** Código de `OBJETO.CCAA` (ANDALUCIA, CASTILLA_LA_MANCHA…). */
+  ccaa: string;
+  /** Fecha de AUTORIZACIÓN (no de envío) desde la que rige, «AAAA-MM-DD»; `null` = ya rige, sin fecha cierta. */
+  vigenteDesde: string | null;
+  /** Primer día en que ya no rige; `null` o ausente = sigue. */
+  vigenteHasta?: string | null;
+  /** La norma o la fecha están por verificar: la respuesta lo avisa. */
+  provisional?: boolean | null;
+  /** A qué documentos alcanza, para la persona que minuta. */
+  alcance: string;
+  fundamento: string;
+}
+
+/** La respuesta de `copiaElectronicaExigida`. */
+export interface CopiaElectronicaExigida {
+  /** `true` = la copia que va con la ficha es autorizada electrónica (`Copia.electronica: true`). */
+  electronica: boolean;
+  regla: ReglaCopiaElectronica | null;
+  avisos: string[];
+}
+
+const FECHA_ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * ¿Lleva copia autorizada electrónica con CSV un documento de la comunidad `ccaa` autorizado el `fechaAutorizacion`?
+ * Rige la regla de esa comunidad cuya vigencia cubre la fecha (si varias, la de `vigenteDesde` más reciente). Manda la
+ * fecha de autorización: lo autorizado antes sigue con copia simple aunque se remita después.
+ */
+export function copiaElectronicaExigida(
+  cat: CatalogoArancel,
+  q: { ccaa: string | null | undefined; fechaAutorizacion: string },
+): CopiaElectronicaExigida {
+  if (!FECHA_ISO.test(q.fechaAutorizacion)) throw new Error(`Fecha de autorización no válida: ${q.fechaAutorizacion}`);
+  const avisos: string[] = [];
+  if (!q.ccaa) return { electronica: false, regla: null, avisos };
+  let mejor: ReglaCopiaElectronica | null = null;
+  for (const r of cat.copiaElectronica ?? []) {
+    if (r.ccaa !== q.ccaa) continue;
+    if (r.vigenteDesde != null && r.vigenteDesde > q.fechaAutorizacion) continue;
+    if (r.vigenteHasta != null && r.vigenteHasta <= q.fechaAutorizacion) continue;
+    if (!mejor || (mejor.vigenteDesde ?? '') < (r.vigenteDesde ?? '')) mejor = r;
+  }
+  if (mejor?.provisional) avisos.push(`Copia autorizada electrónica con CSV: ${mejor.fundamento}.`);
+  return { electronica: mejor != null, regla: mejor, avisos };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -644,6 +700,19 @@ export function validarCatalogo(cat: CatalogoArancel): string[] {
     }
     if (c.ambito.documento && (c.ambito.global || c.ambito.apartado || c.ambito.actos?.length))
       errores.push(`conmutador ${c.id}: el ámbito documento no se combina con otro`);
+  }
+  const idsCopia = new Set<string>();
+  for (const r of cat.copiaElectronica ?? []) {
+    const d = `copia electrónica ${r.id}`;
+    if (!r.id) errores.push('copia electrónica: regla sin id');
+    else if (idsCopia.has(r.id)) errores.push(`${d}: id repetido`);
+    idsCopia.add(r.id);
+    if (!r.ccaa) errores.push(`${d}: sin comunidad`);
+    if (r.vigenteDesde != null && !FECHA_ISO.test(r.vigenteDesde)) errores.push(`${d}: vigenteDesde no es AAAA-MM-DD`);
+    if (r.vigenteHasta != null && !FECHA_ISO.test(r.vigenteHasta)) errores.push(`${d}: vigenteHasta no es AAAA-MM-DD`);
+    if (r.vigenteDesde != null && r.vigenteHasta != null && r.vigenteHasta <= r.vigenteDesde) errores.push(`${d}: vigenteHasta no es posterior a vigenteDesde`);
+    if (r.vigenteDesde == null && !r.provisional) errores.push(`${d}: sin vigenteDesde tiene que ir como provisional`);
+    if (!r.alcance || !r.fundamento) errores.push(`${d}: falta alcance o fundamento`);
   }
   return errores;
 }

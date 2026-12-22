@@ -6,6 +6,8 @@ import {
   conceptosDeCopia,
   horquilla,
   validarCatalogo,
+  copiaElectronicaExigida,
+  type ReglaCopiaElectronica,
   costesDelDocumento,
   desistimientoDe,
   DESISTIMIENTO_NORMA,
@@ -655,5 +657,65 @@ describe('desistimiento (norma general 7.ª): documento redactado que no llega a
     const pct = conDesist();
     (pct.conmutadores.at(-1)!.opciones[0].efecto as { desistimiento: { pct: number } }).desistimiento.pct = 150;
     expect(validarCatalogo(pct).join(' ')).toMatch(/% no válido/);
+  });
+});
+
+describe('copia autorizada electrónica fechada por comunidad', () => {
+  const reglas: ReglaCopiaElectronica[] = [
+    { id: 'AN', ccaa: 'ANDALUCIA', vigenteDesde: '2027-01-01', alcance: 'x', fundamento: 'Ley 5/2021, art. 63.2' },
+    { id: 'CLM', ccaa: 'CASTILLA_LA_MANCHA', vigenteDesde: null, provisional: true, alcance: 'x', fundamento: 'por verificar' },
+  ];
+  const cat = { ...CAT, copiaElectronica: reglas };
+  const q = (ccaa: string | null, fechaAutorizacion: string) => copiaElectronicaExigida(cat, { ccaa, fechaAutorizacion });
+  it('Andalucía: manda la fecha de autorización (31-12 papel, 1-1 electrónica)', () => {
+    expect(q('ANDALUCIA', '2026-12-31')).toEqual({ electronica: false, regla: null, avisos: [] });
+    const r = q('ANDALUCIA', '2027-01-01');
+    expect(r.electronica).toBe(true);
+    expect(r.regla?.id).toBe('AN');
+    expect(r.avisos).toEqual([]);
+  });
+  it('Castilla-La Mancha sin fecha cierta: rige ya, con aviso de provisional', () => {
+    const r = q('CASTILLA_LA_MANCHA', '2026-06-01');
+    expect(r.electronica).toBe(true);
+    expect(r.avisos.join(' ')).toMatch(/por verificar/);
+  });
+  it('otra comunidad, sin comunidad o catálogo sin reglas: copia simple', () => {
+    expect(q('MADRID', '2027-03-01').electronica).toBe(false);
+    expect(q(null, '2027-03-01').electronica).toBe(false);
+    expect(copiaElectronicaExigida(CAT, { ccaa: 'ANDALUCIA', fechaAutorizacion: '2027-03-01' }).electronica).toBe(false);
+  });
+  it('vigenteHasta corta la regla; la de vigenteDesde más reciente manda', () => {
+    const c2 = { ...CAT, copiaElectronica: [
+      { id: 'A1', ccaa: 'ANDALUCIA', vigenteDesde: '2027-01-01', vigenteHasta: '2028-01-01', alcance: 'x', fundamento: 'x' },
+      { id: 'A2', ccaa: 'ANDALUCIA', vigenteDesde: '2027-06-01', alcance: 'x', fundamento: 'x' },
+    ] };
+    expect(copiaElectronicaExigida(c2, { ccaa: 'ANDALUCIA', fechaAutorizacion: '2027-07-01' }).regla?.id).toBe('A2');
+    const c3 = { ...CAT, copiaElectronica: [c2.copiaElectronica[0]] };
+    expect(copiaElectronicaExigida(c3, { ccaa: 'ANDALUCIA', fechaAutorizacion: '2028-01-01' }).electronica).toBe(false);
+  });
+  it('fecha mal escrita: error', () => {
+    expect(() => q('ANDALUCIA', '1/1/2027')).toThrow(/no válida/);
+  });
+  it('se carga desde el JSON y desde la BD (tipo COPIA_ELECTRONICA)', async () => {
+    expect(catalogoDesdeJson({ cifras: [], actos: [], copiaElectronica: reglas }).copiaElectronica).toHaveLength(2);
+    const db = {
+      arancelCifrasGlobal: { findMany: async () => [{ id: 'X', regimen: 'NOTARIOS', vigenteDesde: null, cifras: {}, fundamento: 'x' }] as never },
+      arancelActoGlobal: { findMany: async () => [] },
+      arancelReglaGlobal: { findMany: async () => [{ id: 'COPIA_ELECTRONICA:AN', tipo: 'COPIA_ELECTRONICA', datos: reglas[0] }] },
+    };
+    expect((await cargarCatalogoArancel(db))?.copiaElectronica?.[0].ccaa).toBe('ANDALUCIA');
+  });
+  it('validación: fechas, provisional sin fecha, ids repetidos', () => {
+    expect(validarCatalogo(cat)).toEqual(validarCatalogo(CAT));
+    const mal = { ...CAT, copiaElectronica: [
+      { id: 'A', ccaa: 'ANDALUCIA', vigenteDesde: '1-1-2027', alcance: 'x', fundamento: 'x' },
+      { id: 'A', ccaa: 'ANDALUCIA', vigenteDesde: null, alcance: 'x', fundamento: 'x' },
+      { id: 'B', ccaa: 'ANDALUCIA', vigenteDesde: '2027-01-01', vigenteHasta: '2026-01-01', alcance: 'x', fundamento: 'x' },
+    ] };
+    const e = validarCatalogo(mal).join(' | ');
+    expect(e).toMatch(/vigenteDesde no es AAAA-MM-DD/);
+    expect(e).toMatch(/id repetido/);
+    expect(e).toMatch(/tiene que ir como provisional/);
+    expect(e).toMatch(/no es posterior/);
   });
 });
