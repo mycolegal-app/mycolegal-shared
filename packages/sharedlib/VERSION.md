@@ -1,5 +1,12 @@
 # mycolegal-sharedlib — Changelog
 
+## 0.12.84 — motor de aranceles: una tarifa nueva de un coste con el mismo código y otra fecha (2026-12-23)
+
+- `validarCatalogo` daba «coste X: repetido» a dos filas con el mismo código aunque tuvieran distinto `vigenteDesde`.
+  Ahora repetido = mismo código y misma fecha. En tiempo de ejecución el motor ya elegía la tarifa por fecha
+  (`vigenteCoste`). Para las tarifas CTN de 2027 (vigentes desde el 1-1-2027, catálogo 1.3.59). Test en
+  `motor-aranceles/tests/motor.test.ts` (Catálogo, 23-dic).
+
 ## 0.12.76 — admin/usuarios: si auth no aplica el rol de app, error y no 200 (2026-12-17)
 
 - `concederTrasAlta` se exporta y devuelve el resultado. Si auth no aplica el rol elegido, las rutas de invitar y

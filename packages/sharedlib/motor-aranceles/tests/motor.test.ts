@@ -718,4 +718,14 @@ describe('copia autorizada electrónica fechada por comunidad', () => {
     expect(e).toMatch(/tiene que ir como provisional/);
     expect(e).toMatch(/no es posterior/);
   });
+  it('tarifa nueva de un coste: mismo código con otra fecha vale y rige por fecha; misma fecha es repetido', () => {
+    const base = CAT.costes.find((c) => c.codigo === 'CTN_REMISION_RP')!;
+    const conNueva = { ...CAT, costes: [...CAT.costes, { ...base, importe: 1.56, vigenteDesde: '2027-01-01' }] };
+    expect(validarCatalogo(conNueva).join(' | ')).not.toMatch(/CTN_REMISION_RP: repetido/);
+    const coste = (fecha: string) => calcularMinuta(conNueva, { fecha, conceptos: [], costes: [{ codigo: 'CTN_REMISION_RP' }] }).costes[0].importe;
+    expect(coste('2026-12-31')).toBe(1.5);
+    expect(coste('2027-01-01')).toBe(1.56);
+    const dobles = { ...conNueva, costes: [...conNueva.costes, { ...base, importe: 9, vigenteDesde: '2027-01-01' }] };
+    expect(validarCatalogo(dobles).join(' | ')).toMatch(/CTN_REMISION_RP: repetido \(vigente desde 2027-01-01\)/);
+  });
 });

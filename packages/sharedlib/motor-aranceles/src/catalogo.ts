@@ -660,8 +660,10 @@ export function validarCatalogo(cat: CatalogoArancel): string[] {
   }
   const codCostes = new Set<string>();
   for (const c of cat.costes) {
-    if (codCostes.has(c.codigo)) errores.push(`coste ${c.codigo}: repetido`);
-    codCostes.add(c.codigo);
+    // Una tarifa nueva va con el mismo código y otra fecha (vigenteCoste elige por fecha): repetido = mismo código y fecha.
+    const claveCoste = `${c.codigo}@${c.vigenteDesde ?? ''}`;
+    if (codCostes.has(claveCoste)) errores.push(`coste ${c.codigo}: repetido${c.vigenteDesde ? ` (vigente desde ${c.vigenteDesde})` : ''}`);
+    codCostes.add(claveCoste);
     if (!c.fundamento) errores.push(`coste ${c.codigo}: sin fundamento`);
     if (c.provisional && !c.pregunta) errores.push(`coste ${c.codigo}: provisional sin pregunta`);
     if (c.clase === 'SUPLIDO' && (c.iva || c.retencion || c.bloque !== 2)) errores.push(`coste ${c.codigo}: un suplido va en el bloque 2, sin IVA ni retención`);
