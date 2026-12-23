@@ -1,5 +1,21 @@
 # @mycolegal-app/requisitos-core
 
+## 0.3.32 — vigencia de las reglas y fechas en GT/GTE/LT/LTE (23-dic-2026)
+
+La Ley 6/2026 del suelo de la Comunitat Valenciana entra en vigor el 15-ene-2027 y Catálogo quiere cargarla ya (Carles).
+La `vigencia: {desde, hasta}` del catálogo era solo informativa. Ahora:
+- **Vigencia.** Una regla con `vigenteDesde`/`vigenteHasta` (días incluidos; columnas que ya existían en
+  `legal_act_documents_global` y que `cargar-golden` de Consultor rellena desde esta versión) no se sirve fuera de ellos:
+  sale en `diagnostico.descartadasPorVigencia`.
+- **Fecha de referencia.** La de `ACTO.FECHA_AUTORIZACION` si se conoce (ISO o «15/01/2027»); si no,
+  `opciones.fechaReferencia`; si no, hoy. Va en `diagnostico.fechaReferencia` y `fechaReferenciaOrigen`
+  (`autorizacion` | `opcion` | `hoy`).
+- **Sin fechas, rige siempre.** También con un repositorio anterior que no las lea: no cambia nada hasta que el catálogo
+  las cargue.
+- **Fechas en GT/GTE/LT/LTE.** Dos fechas se comparan como fechas (antes, `Number()` de una fecha ISO daba NaN y la
+  condición nunca se cumplía). Una fecha contra algo que no lo es: no se sabe (UNKNOWN). Los números, como siempre.
+- Nuevos exports: `aFechaIso`, `reglaVigente`, `FACT_FECHA_AUTORIZACION`. Tests en `tests/vigencia.test.ts`.
+
 ## 0.3.31 — 17-dic-2026
 
 El TIPO de un interviniente deducido del NIF (B → SL, catálogo 1.3.25) lo ven los datos del acto que se derivan después

@@ -174,6 +174,11 @@ export interface Resultado {
     transversales: number;
     /** Desplazadas por una regla más específica que pide lo mismo bajo las mismas condiciones. */
     desplazadasPorEspecificidad: number;
+    /** Fuera de su vigencia a la fecha de referencia (0.3.32): aún no rige o ya no rige. */
+    descartadasPorVigencia?: number;
+    /** La fecha (AAAA-MM-DD) con que se ha decidido la vigencia, y de dónde sale. */
+    fechaReferencia?: string;
+    fechaReferenciaOrigen?: 'autorizacion' | 'opcion' | 'hoy';
   };
   /** Los datos derivados (`derivar`) con que se ha resuelto, para enseñarlos con su porqué. Lo que
    *  decidieron sale además en `porPresuncion` de cada regla, como cualquier supuesto. */
@@ -241,10 +246,17 @@ function comparar(op: string, valor: unknown, esperado: unknown): Ternario {
     case 'NE': return valor !== esperado;
     case 'IN': return lista.includes(valor as never);
     case 'NOT_IN': return !lista.includes(valor as never);
-    case 'GT': return Number(valor) > Number(esperado);
-    case 'GTE': return Number(valor) >= Number(esperado);
-    case 'LT': return Number(valor) < Number(esperado);
-    case 'LTE': return Number(valor) <= Number(esperado);
+    case 'GT': case 'GTE': case 'LT': case 'LTE': {
+      // FECHAS (0.3.32): dos fechas se comparan como fechas («2027-01-15», «15/01/2027»). Antes Number() daba NaN y la
+      // condición salía siempre falsa. Si solo una de las dos es fecha, no se sabe.
+      const fv = aFechaIso(valor), fe = aFechaIso(esperado);
+      if (fv || fe) {
+        if (!fv || !fe) return null;
+        return op === 'GT' ? fv > fe : op === 'GTE' ? fv >= fe : op === 'LT' ? fv < fe : fv <= fe;
+      }
+      const a = Number(valor), b = Number(esperado);
+      return op === 'GT' ? a > b : op === 'GTE' ? a >= b : op === 'LT' ? a < b : a <= b;
+    }
     // El hecho puede ser un valor o una lista de valores: «¿se paga, entre otros, con cheque?».
     case 'INCLUYE': return Array.isArray(valor) ? valor.includes(esperado) : valor === esperado;
     // El FORMATO de un dato de texto (0.3.19): el número de un DNI («8 cifras y letra»). `esperado` es una expresión
@@ -284,6 +296,39 @@ export function esReferenciaDato(v: unknown): v is ReferenciaDato {
 
 /** El dato al que apunta una referencia. */
 const datoDe = (r: ReferenciaDato): string => (r.fact ?? r.dato) as string;
+
+/**
+ * Una fecha como «AAAA-MM-DD» (0.3.32): ISO (también con hora, «2027-01-15T10:00:00Z», o un Date) o española
+ * («15/01/2027», «15-01-2027»). Lo que no es una fecha válida, `null`. Las cadenas ISO ordenan como fechas.
+ */
+export function aFechaIso(v: unknown): string | null {
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v.toISOString().slice(0, 10);
+  if (typeof v !== 'string') return null;
+  const t = v.trim();
+  let m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/.exec(t);
+  let y: number, mo: number, d: number;
+  if (m) { y = +m[1]; mo = +m[2]; d = +m[3]; }
+  else if ((m = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(t))) { d = +m[1]; mo = +m[2]; y = +m[3]; }
+  else return null;
+  const f = new Date(Date.UTC(y, mo - 1, d));
+  if (f.getUTCFullYear() !== y || f.getUTCMonth() !== mo - 1 || f.getUTCDate() !== d) return null;
+  return f.toISOString().slice(0, 10);
+}
+
+/** Dato del acto que fija la fecha de referencia de la vigencia, si se conoce. */
+export const FACT_FECHA_AUTORIZACION = 'ACTO.FECHA_AUTORIZACION';
+
+/**
+ * ¿Rige la regla en `fecha` (AAAA-MM-DD)? `vigenteDesde` y `vigenteHasta` son los dos días INCLUIDOS (el catálogo
+ * escribe `vigencia: {desde: "2026-10-08", hasta: "2030-12-31"}`: el 31-dic aún rige). Sin fechas, siempre.
+ */
+export function reglaVigente(r: { vigenteDesde?: unknown; vigenteHasta?: unknown }, fecha: string): boolean {
+  const desde = aFechaIso(r.vigenteDesde ?? null);
+  const hasta = aFechaIso(r.vigenteHasta ?? null);
+  if (desde && fecha < desde) return false;
+  if (hasta && fecha > hasta) return false;
+  return true;
+}
 
 /** Un importe como número: 250000, «250000.5», «250.000,50». Lo que no es un número, `null`. */
 export function aNumero(v: unknown): number | null {
@@ -669,6 +714,12 @@ function aplicaPorSujeto(
 export interface OpcionesMotor {
   /** `''` = solo estatal. Si se pasa una CCAA, sus deltas sustituyen o complementan. */
   ccaaCodigo?: string;
+  /**
+   * VIGENCIA (0.3.32): fecha (AAAA-MM-DD) a la que se decide qué reglas rigen cuando el acto no trae
+   * `ACTO.FECHA_AUTORIZACION`. Manda la de autorización si se conoce; si no, ésta; si no, hoy. Una regla fuera de su
+   * vigencia no se sirve (sale en `diagnostico.descartadasPorVigencia`).
+   */
+  fechaReferencia?: string;
   /** Estados que se sirven. Por defecto TODOS: se despliega lo no revisado con aviso. */
   estados?: string[];
   /**
@@ -967,10 +1018,21 @@ export async function resolverRequisitos(
     sinRevisionNotarial: 0,
     transversales: reglas.filter((r) => r.ambito !== 'ACTO').length,
     desplazadasPorEspecificidad: 0,
+    descartadasPorVigencia: 0,
+    fechaReferencia: '',
+    fechaReferenciaOrigen: 'hoy' as 'autorizacion' | 'opcion' | 'hoy',
   };
+
+  // 0. Vigencia (0.3.32): la fecha de autorización del acto si se conoce; si no, la que pase la app; si no, hoy. Una
+  //    regla que aún no rige (la Ley 6/2026 del suelo valenciano, desde el 15-ene-2027) o que ya no rige no se sirve.
+  const fechaAut = aFechaIso(hechos.acto?.[FACT_FECHA_AUTORIZACION.slice(5)] ?? null);
+  const fechaOpc = aFechaIso(opciones.fechaReferencia ?? null);
+  diag.fechaReferencia = fechaAut ?? fechaOpc ?? new Date().toISOString().slice(0, 10);
+  diag.fechaReferenciaOrigen = fechaAut ? 'autorizacion' : fechaOpc ? 'opcion' : 'hoy';
 
   // 1. Jurisdicción: se sirve lo estatal más lo de la comunidad del expediente.
   const aplicables = reglas.filter((r) => {
+    if (!reglaVigente(r, diag.fechaReferencia)) { diag.descartadasPorVigencia++; return false; }
     const vale = r.ccaaCodigo === '' || r.ccaaCodigo === ccaa;
     if (!vale) diag.descartadasPorJurisdiccion++;
     return vale;

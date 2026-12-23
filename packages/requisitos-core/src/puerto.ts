@@ -53,6 +53,10 @@ export interface ReglaGolden {
   /** El grupo de evidencia por código (FK), sin cargar: entra en la coordenada de
    *  precedencia de las reglas que no piden un documento concreto. */
   evidenciaGrupoCodigo: string | null;
+  /** VIGENCIA (0.3.32): primer y último día en que rige (incluidos), de `vigencia: {desde, hasta}` del catálogo. Nulo =
+   *  sin límite. Un repositorio anterior que no los lea los deja `undefined`: la regla rige siempre, como hasta ahora. */
+  vigenteDesde?: Date | string | null;
+  vigenteHasta?: Date | string | null;
 
   condiciones: {
     /** El hecho se compone como `${ambito}.${codigo}`, y el resto es lo que
