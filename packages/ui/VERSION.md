@@ -5,6 +5,18 @@
 
 ---
 
+## 3.2.108 — La sesión ya no se cierra con un 401 suelto: se renueva y se repite la petición (2026-12-24)
+
+Type: **revision**
+
+- `useAuthFetchGuard`: ante un 401 de `/api/…` renueva la sesión UNA vez y repite la petición; solo si vuelve a dar
+  401 va al login. Antes iba al login al primer 401 aunque la sesión siguiera viva: el JWT de acceso caduca antes que
+  la inactividad y, al volver tras un rato, la primera petición llegaba con el JWT viejo (#1191, Lourdes/Archivo).
+- `lib/refresco-sesion.ts`: un solo `POST /api/auth/refresh` en vuelo por pestaña, compartido por el guardián y el
+  `AppShell` (refresco silencioso y «Continuar»). El refresh token rota y auth tumba el segundo de dos refrescos
+  simultáneos; si se pierde la carrera, la repetición entra igual con la cookie ya rotada.
+- Tests: `lib/refresco-sesion.test.ts` (4) y `hooks/use-auth-fetch-guard.test.tsx` (5).
+
 ## 3.2.107 — ClientPicker: un solo acceso al alta de cliente (2026-12-18)
 
 Type: **revision**

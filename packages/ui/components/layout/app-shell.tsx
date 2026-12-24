@@ -25,6 +25,7 @@ import { useI18n } from "../i18n/i18n-context";
 import { cn } from "../../lib/utils";
 import { pedirAuthMe, olvidarAuthMe } from "../../lib/auth-me";
 import { olvidarCacheDeSesion } from "../../lib/cache-sesion";
+import { refrescarSesion } from "../../lib/refresco-sesion";
 import {
   SidebarCollapseProvider,
   useSidebarCollapse,
@@ -542,7 +543,8 @@ export default function AppShell({
       <IdleTimeout
         timeoutMinutes={inactivityTimeout}
         onContinue={async () => {
-          await fetch("/api/auth/refresh", { method: "POST" });
+          // #1191 — refresco compartido (uno en vuelo por pestaña): dos a la vez con la misma cookie → auth tumba el 2.º.
+          await refrescarSesion();
         }}
         onSilentRefresh={async () => {
           // Throwing on non-2xx lets IdleTimeout's interval guard skip
@@ -550,8 +552,7 @@ export default function AppShell({
           // another full window with a stale token. IdleTimeout applies its own
           // exponential backoff to that retry (REFRESH_RETRY_BASE_MS); without
           // it, every mousemove fired another refresh.
-          const r = await fetch("/api/auth/refresh", { method: "POST" });
-          if (!r.ok) throw new Error("refresh failed");
+          if (!(await refrescarSesion())) throw new Error("refresh failed");
         }}
         onLogout={() => {
           // keepalive lets the POST finish even after navigation, so we can

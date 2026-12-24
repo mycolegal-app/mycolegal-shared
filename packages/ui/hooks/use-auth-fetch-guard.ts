@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { cuerpoReenviable, refrescarSesion } from "../lib/refresco-sesion";
 
 /**
  * Monkey-patches window.fetch so that any 401 response to a same-origin
@@ -15,6 +16,10 @@ import { useEffect, useRef } from "react";
  *   - Only paths under `/api/`.
  *   - Excludes `/api/auth/refresh` so the IdleTimeout refresh flow can still
  *     surface its own error without triggering a redirect.
+ *
+ * #1191 (23-dic-2026): antes de mandar al login se intenta UNA vez renovar la sesión (refresco compartido, ver
+ * `lib/refresco-sesion.ts`) y repetir la petición. Solo si la repetición vuelve a dar 401 se va al login. Así un JWT
+ * de acceso caducado con la sesión viva (o un refresco que pierde la carrera con otro) ya no echa al usuario.
  */
 export function useAuthFetchGuard(loginPath = "/login") {
   const installed = useRef(false);
@@ -30,7 +35,9 @@ export function useAuthFetchGuard(loginPath = "/login") {
       input: RequestInfo | URL,
       init?: RequestInit,
     ): Promise<Response> {
-      const response = await originalFetch(input, init);
+      // Una Request se clona antes de enviarla: su cuerpo solo se puede leer una vez.
+      const copia = input instanceof Request ? input.clone() : null;
+      let response = await originalFetch(input, init);
       if (response.status !== 401) return response;
 
       let url: string;
@@ -61,6 +68,14 @@ export function useAuthFetchGuard(loginPath = "/login") {
 
       // Avoid infinite loops if we're already on the login page
       if (window.location.pathname === loginPath) return response;
+
+      // #1191 — renovar la sesión y repetir una vez. Se repite aunque el refresco falle: si perdió la carrera con
+      // otro refresco (pestaña, IdleTimeout), la cookie ya está rotada y la repetición entra.
+      if (cuerpoReenviable(init)) {
+        await refrescarSesion(originalFetch);
+        response = await originalFetch(copia ?? input, init);
+        if (response.status !== 401) return response;
+      }
 
       // Preserva el destino (ruta + query, p.ej. `?t=<token>` del /link del foro)
       // para volver a él tras autenticarse. Sin esto, cualquier deep-link que
