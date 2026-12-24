@@ -1,7 +1,17 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
+import { render as rtlRender, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
+import type { ReactElement, ReactNode } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { DataTable } from "./data-table";
+import { I18nProvider } from "../i18n/i18n-context";
+import cast from "../../i18n/cast.json";
+
+// La paginación se traduce desde el 28-nov (be72f50): sin I18nProvider salía la clave y los casos que buscan
+// «Página X de Y» fallaban. Todos los render/rerender van con los textos en castellano.
+const ConIdioma = ({ children }: { children: ReactNode }) => (
+  <I18nProvider language="CAST" messages={cast as never}>{children}</I18nProvider>
+);
+const render = (ui: ReactElement) => rtlRender(ui, { wrapper: ConIdioma });
 
 // ---------------------------------------------------------------------------
 // Servidor fake en memoria. Respeta page/pageSize/search/sort/order y trata
@@ -165,7 +175,7 @@ describe("DataTable · paginación", () => {
     fireEvent.click(screen.getByRole("button", { name: /Siguiente/i }));
     await waitFor(() => expect(paginaText()).toMatch(/Página 2/));
 
-    fireEvent.change(screen.getByLabelText("ui.dataTable.rowsPerPage"), { target: { value: "50" } });
+    fireEvent.change(screen.getByLabelText("Filas por página"), { target: { value: "50" } });
     await waitFor(() => expect(paginaText()).toMatch(/Página 1/));
     await waitFor(() =>
       expect(srv.calls.some((c) => c.get("page") === "1" && c.get("pageSize") === "50")).toBe(true),
@@ -180,7 +190,7 @@ describe("DataTable · estados de error", () => {
       vi.fn(async () => ({ ok: false, status: 403, json: async () => ({}) }) as Response),
     );
     render(<DataTable columns={columns} source={{ endpoint: "/api/x" }} pageSize={20} />);
-    await waitFor(() => expect(screen.getByText("ui.dataTable.errorForbidden")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("No tienes permiso para ver estos datos")).toBeTruthy());
   });
 
   it("fallo de red → errorGeneric + botón Reintentar recarga", async () => {
@@ -195,9 +205,9 @@ describe("DataTable · estados de error", () => {
       }),
     );
     render(<DataTable columns={columns} source={{ endpoint: "/api/x" }} pageSize={20} />);
-    await waitFor(() => expect(screen.getByText("ui.dataTable.errorGeneric")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("No se pudieron cargar los datos. Inténtalo de nuevo.")).toBeTruthy());
     fail = false;
-    fireEvent.click(screen.getByText("ui.dataTable.retry"));
+    fireEvent.click(screen.getByText("Reintentar"));
     await waitFor(() => expect(dataRowCount()).toBe(20));
   });
 });
@@ -217,7 +227,7 @@ describe("DataTable · invariantes del refactor (fuente única)", () => {
       <DataTable columns={columns} source={{ endpoint: "/api/x" }} pageSize={20} pageSizeOptions={[20, 500]} />,
     );
     await waitFor(() => expect(dataRowCount()).toBe(20));
-    fireEvent.change(screen.getByLabelText("ui.dataTable.rowsPerPage"), { target: { value: "500" } });
+    fireEvent.change(screen.getByLabelText("Filas por página"), { target: { value: "500" } });
     await waitFor(() =>
       expect(srv.calls.some((c) => c.get("pageSize") === "200" && c.get("page") === "1")).toBe(true),
     );
@@ -259,7 +269,7 @@ describe("DataTable · invariantes del refactor (fuente única)", () => {
 
     // "Todos" (value=411) muestra los 411 SIN fetch adicional
     const before = srv.calls.length;
-    fireEvent.change(screen.getByLabelText("ui.dataTable.rowsPerPage"), { target: { value: "411" } });
+    fireEvent.change(screen.getByLabelText("Filas por página"), { target: { value: "411" } });
     await waitFor(() => expect(dataRowCount()).toBe(411));
     expect(srv.calls.length).toBe(before);
 

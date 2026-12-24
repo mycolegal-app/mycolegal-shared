@@ -16,6 +16,8 @@ Type: **revision**
   `AppShell` (refresco silencioso y «Continuar»). El refresh token rota y auth tumba el segundo de dos refrescos
   simultáneos; si se pierde la carrera, la repetición entra igual con la cookie ya rotada.
 - Tests: `lib/refresco-sesion.test.ts` (4) y `hooks/use-auth-fetch-guard.test.tsx` (5).
+- `data-table.test.tsx`: los 7 casos de paginación fallaban desde el 28-nov (be72f50, paginación traducida) porque el
+  test montaba la tabla sin `I18nProvider`; ahora va con los textos en castellano. Solo el test; 14/14.
 
 ## 3.2.107 — ClientPicker: un solo acceso al alta de cliente (2026-12-18)
 
