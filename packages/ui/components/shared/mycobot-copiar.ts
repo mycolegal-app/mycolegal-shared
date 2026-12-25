@@ -48,6 +48,29 @@ export function markdownATextoPlano(md: string): string {
     .trim();
 }
 
+/** Lo mínimo de una cita que hace falta para nombrarla al copiar. */
+export interface CitaParaCopiar {
+  titulo?: string | null;
+  referenciaBoe?: string | null;
+}
+
+/**
+ * #1182 — Copiar llevaba solo el texto: los `[1]`, `[2]` de la respuesta llegaban al Word sin
+ * decir a qué resolución remitían, y el notario no podía enviar la respuesta así. Se añade
+ * debajo la lista de fuentes con su número, la misma que sale al imprimir (título o, si no
+ * lo hay, la referencia del BOE). Sin citas, el texto no cambia.
+ */
+export function anadirFuentes(texto: string, citas: CitaParaCopiar[] | undefined, titulo: string): string {
+  const lineas = (citas ?? [])
+    .map((c, n) => {
+      const nombre = (c.titulo || c.referenciaBoe || "").trim();
+      return nombre ? `- [${n + 1}] ${nombre}` : "";
+    })
+    .filter(Boolean);
+  if (lineas.length === 0) return texto;
+  return `${texto.trimEnd()}\n\n**${titulo}**\n\n${lineas.join("\n")}`;
+}
+
 /**
  * HTML que se copia: el mismo render que se usa al imprimir, con `meta charset` para que Word
  * no confunda las tildes.

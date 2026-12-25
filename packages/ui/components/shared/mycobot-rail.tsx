@@ -35,7 +35,7 @@ import {
 // mientras el chat enseñaba `$$\text{22.068,00 €} \times 1,1000$$` (#31, Lara,
 // 28-sep-2026). Un solo renderizador para los dos.
 import { renderMarkdown } from "./markdown";
-import { copiarHtmlYTexto, extraerDescripcionesDH, markdownATextoPlano } from "./mycobot-copiar";
+import { anadirFuentes, copiarHtmlYTexto, extraerDescripcionesDH, markdownATextoPlano } from "./mycobot-copiar";
 import { useI18n } from "../i18n/i18n-context";
 import { AiBadge, type AiTrace } from "./ai-badge";
 import { SinCreditos, esErrorDeCreditos } from "./sin-creditos";
@@ -479,9 +479,11 @@ export function MycoBotRail({
   // de división horizontal), para que el ✓ salga en el botón que se ha pulsado.
   const [copiedIdx, setCopiedIdx] = useState<string | null>(null);
   // #1057 — Se copia en HTML (Word lo pega con formato, sin `**` ni `###`) y en texto.
-  const copyAnswer = useCallback(async (idx: number, text: string, soloDescripcionesDH = false) => {
+  // #1182 — La respuesta entera se copia con sus fuentes numeradas debajo (las del `[n]`), como
+  // al imprimir; las descripciones de la skill DH, no (son texto para pegar en la escritura).
+  const copyAnswer = useCallback(async (idx: number, text: string, soloDescripcionesDH = false, citas?: Cita[]) => {
     const clave = soloDescripcionesDH ? `${idx}:dh` : String(idx);
-    const md = soloDescripcionesDH ? extraerDescripcionesDH(text) : text;
+    const md = soloDescripcionesDH ? extraerDescripcionesDH(text) : anadirFuentes(text, citas, t("ui.mycobot.sources"));
     if (!md) return;
     try {
       await copiarHtmlYTexto(md, soloDescripcionesDH ? markdownATextoPlano(md) : md);
@@ -490,7 +492,7 @@ export function MycoBotRail({
     } catch {
       // Portapapeles no disponible (permiso/contexto no seguro): no rompemos nada.
     }
-  }, []);
+  }, [t]);
   /**
    * #24 — «Sería deseable poder imprimir las respuestas del consultor
    * directamente, sin copiar y pegar en un Word. No deja imprimir selección de
@@ -2488,7 +2490,7 @@ export function MycoBotRail({
                           </button>
                           <button
                             type="button"
-                            onClick={() => copyAnswer(i, m.text)}
+                            onClick={() => copyAnswer(i, m.text, false, m.citas)}
                             className="flex items-center gap-1 text-[11px] text-gray-400 hover:text-gray-600"
                             title={t("ui.mycobot.copy")}
                             aria-label={t("ui.mycobot.copy")}

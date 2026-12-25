@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
+  anadirFuentes,
   CABECERA_DESCRIPCIONES_DH,
   copiarConEvento,
   copiarHtmlYTexto,
@@ -130,5 +131,30 @@ describe("copiar la respuesta entera (#1167)", () => {
     document.dispatchEvent(ev);
     expect(ev.defaultPrevented).toBe(false);
     expect(datos["text/plain"]).toBe("a");
+  });
+});
+
+describe("copiar con las fuentes (#1182)", () => {
+  const citas = [
+    { titulo: "RSN 15-1-2025 · Queja por denegación de copia", referenciaBoe: null },
+    { titulo: null, referenciaBoe: "BOE-A-2025-1234" },
+  ];
+
+  it("añade debajo la lista numerada de fuentes, la misma del [n] del texto", () => {
+    const out = anadirFuentes("Procede la doble base [1], como dice [2].", citas, "Fuentes");
+    expect(out).toBe(
+      "Procede la doble base [1], como dice [2].\n\n**Fuentes**\n\n- [1] RSN 15-1-2025 · Queja por denegación de copia\n- [2] BOE-A-2025-1234",
+    );
+  });
+
+  it("sin citas el texto no cambia", () => {
+    expect(anadirFuentes("Texto.", [], "Fuentes")).toBe("Texto.");
+    expect(anadirFuentes("Texto.", undefined, "Fuentes")).toBe("Texto.");
+  });
+
+  it("en el HTML para Word las fuentes salen como lista con su número", () => {
+    const html = htmlParaCopiar(anadirFuentes("Texto [1].", citas.slice(0, 1), "Fuentes"));
+    expect(html).toContain("<strong>Fuentes</strong>");
+    expect(html).toMatch(/<li>\[1\] RSN 15-1-2025/);
   });
 });
