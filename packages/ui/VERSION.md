@@ -5,6 +5,15 @@
 
 ---
 
+## 3.2.109 — «Copiar» de MycoBot lleva las fuentes (2026-12-25)
+
+Type: **revision**
+
+- `mycobot-copiar.ts` › `anadirFuentes`: la respuesta copiada lleva debajo la lista numerada de fuentes, las de los
+  `[n]` del texto, igual que al imprimir (título o, si no hay, la referencia del BOE). Antes se copiaba solo el texto y
+  los `[1]`, `[2]` llegaban al Word sin decir a qué resolución remitían (#1182, Javier Micó). Sin citas el texto no
+  cambia; «Copiar descripciones» (skill DH) sigue sin fuentes.
+
 ## 3.2.108 — La sesión ya no se cierra con un 401 suelto: se renueva y se repite la petición (2026-12-24)
 
 Type: **revision**
