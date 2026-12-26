@@ -25,6 +25,19 @@ export interface OcrViaPlatformArgs {
    * cuando el trabajo sea realmente de plataforma (ingesta del corpus común).
    */
   orgId?: string | null;
+  /**
+   * 0.3.2 — Cobrar el OCR a `orgId` con una acción medida por TOKENS de la app
+   * llamante (p. ej. `{ app: 'consultor', actionKey: 'consultor:mycobot_adjunto_ocr' }`
+   * para los documentos que el usuario adjunta al chat de MycoBot). Sin esto el OCR
+   * solo se mide. Platform lo ignora si la acción no existe, no está activa o no
+   * es de tokens, y si no hay `orgId`.
+   */
+  cobrarComo?: OcrCobro | null;
+}
+
+export interface OcrCobro {
+  app: string;
+  actionKey: string;
 }
 
 /**
@@ -43,6 +56,7 @@ export async function ocrViaPlatform(args: OcrViaPlatformArgs): Promise<{ texto:
       base64,
       mimeType: args.mimeType ?? 'application/pdf',
       ...(args.orgId ? { orgId: args.orgId } : {}),
+      ...(args.orgId && args.cobrarComo ? { cobrarComo: args.cobrarComo } : {}),
     }),
   });
   if (res.status === 503) return null; // OCR no configurado en ese entorno → degrada

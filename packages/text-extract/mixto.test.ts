@@ -34,11 +34,13 @@ async function pdfMixto(escaneadas: Set<number>, total: number): Promise<Uint8Ar
 
 // OCR falso: cuenta las páginas del PDF o dice que es una imagen.
 const llamadas: number[] = [];
+const cobros: unknown[] = [];
 const servidor = createServer((req, res) => {
   let cuerpo = '';
   req.on('data', (c) => (cuerpo += c));
   req.on('end', async () => {
-    const { base64, mimeType } = JSON.parse(cuerpo);
+    const { base64, mimeType, orgId, cobrarComo } = JSON.parse(cuerpo);
+    cobros.push({ orgId, cobrarComo });
     let texto: string;
     if (mimeType === 'application/pdf') {
       const n = (await PDFDocument.load(Buffer.from(base64, 'base64'))).getPageCount();
@@ -74,6 +76,16 @@ try {
   assert.ok(!r.texto.includes('Copia simple. Hoja 5'), 'el pie de la hoja escaneada lo sustituye la transcripción');
   assert.deepEqual(r.avisos, ['4 páginas escaneadas se han transcrito por OCR.']);
   console.log('  ✓ PDF mixto: sólo lo escaneado va al OCR y queda en su sitio');
+
+  // 0.3.2 — orgId + cobrarComo viajan en cada tramo; sin cobrarComo no se pide cobro.
+  llamadas.length = 0; cobros.length = 0;
+  const cobro = { app: 'consultor', actionKey: 'consultor:mycobot_adjunto_ocr' };
+  await extraerTexto(acta, { mime: 'application/pdf', ocr: { ...ocr, orgId: 'org-1', cobrarComo: cobro }, ocrParcial: true });
+  assert.deepEqual(cobros, [{ orgId: 'org-1', cobrarComo: cobro }]);
+  cobros.length = 0;
+  await extraerTexto(acta, { mime: 'application/pdf', ocr: { ...ocr, cobrarComo: cobro }, ocrParcial: true });
+  assert.deepEqual(cobros, [{ orgId: undefined, cobrarComo: undefined }], 'sin orgId no se pide cobro');
+  console.log('  ✓ orgId y cobrarComo llegan a /internal/ocr');
 
   // Todo texto: no se llama al OCR.
   llamadas.length = 0;

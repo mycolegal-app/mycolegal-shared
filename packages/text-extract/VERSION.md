@@ -1,5 +1,14 @@
 # @mycolegal-app/text-extract — Changelog
 
+## 0.3.2 — El OCR se puede cobrar a la notaría del documento (`orgId` + `cobrarComo`) (2026-12-26)
+
+Type: **patch**
+
+`OcrConfig` admite `orgId` y `cobrarComo: { app, actionKey }`, que viajan a `/internal/ocr` en cada tramo. Con
+los dos, platform cobra el OCR a esa org con la acción indicada, que tiene que ser medida por tokens. Sin ellos,
+el OCR sigue solo medido, como hasta ahora. Primer uso: los documentos que se adjuntan al chat de MycoBot
+(Consultor), que paga la notaría (Carles, 26-dic). El resto de consumidores no cambia.
+
 ## 0.3.1 — Los tramos escaneados van al OCR en paralelo (2026-12-09)
 
 Type: **patch**

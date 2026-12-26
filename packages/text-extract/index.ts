@@ -19,13 +19,22 @@ import { extractText as extractPdfLayer, pdfConPaginas } from './pdf';
 import { extractWordText, esWord } from './word';
 import { imagenesIncrustadas, MINIMO_BYTES_ESCANEO_CON_TEXTO } from './word-imagenes';
 import { extractXlsx, esXlsx } from './xlsx';
-import { ocrViaPlatform } from './ocr-client';
+import { ocrViaPlatform, type OcrCobro } from './ocr-client';
 
 /** Config para el fallback OCR (PDF escaneado / imágenes). Los mismos valores
  *  que la app usa para otros inter de platform. Omitir = sin fallback OCR. */
 export interface OcrConfig {
   platformUrl: string;
   serviceKey: string;
+  /** 0.3.2 — Org del documento: se le imputa (y, con `cobrarComo`, se le cobra) el OCR. */
+  orgId?: string | null;
+  /** 0.3.2 — Acción medida por tokens con la que cobrar el OCR a `orgId` (ver `OcrViaPlatformArgs`). */
+  cobrarComo?: OcrCobro | null;
+}
+
+/** Lo que de `OcrConfig` viaja a `/internal/ocr` en cada tramo. */
+function destinoOcr(ocr: OcrConfig) {
+  return { platformUrl: ocr.platformUrl, serviceKey: ocr.serviceKey, orgId: ocr.orgId, cobrarComo: ocr.cobrarComo };
 }
 
 export type ExtraerMetodo = 'word' | 'xlsx' | 'pdf-text-layer' | 'ocr' | 'empty';
@@ -206,7 +215,7 @@ async function extraerTextoCrudo(bytes: Uint8Array, opts: ExtraerTextoOpts = {})
     const partes: string[] = [];
     const imagenes = imagenesIncrustadas(bytes);
     for (const [k, im] of imagenes.entries()) {
-      const t = await ocrTolerante({ platformUrl: ocr.platformUrl, serviceKey: ocr.serviceKey, bytes: im.bytes, mimeType: im.mime });
+      const t = await ocrTolerante({ ...destinoOcr(ocr), bytes: im.bytes, mimeType: im.mime });
       if (t) partes.push(imagenes.length > 1 ? `[Imagen ${k + 1} de ${imagenes.length}]\n${t}` : t);
     }
     const leido = partes.join('\n\n');
@@ -225,7 +234,7 @@ async function extraerTextoCrudo(bytes: Uint8Array, opts: ExtraerTextoOpts = {})
       return { texto: r.texto, chars: r.chars, metodo: 'pdf-text-layer' };
     }
     if (ocr) {
-      const t = await ocrTolerante({ platformUrl: ocr.platformUrl, serviceKey: ocr.serviceKey, bytes, mimeType: mime ?? 'application/pdf' });
+      const t = await ocrTolerante({ ...destinoOcr(ocr), bytes, mimeType: mime ?? 'application/pdf' });
       if (t) return { texto: t, chars: noEspacios(t), metodo: 'ocr' };
     }
     return { texto: r.texto, chars: r.chars, metodo: r.texto ? 'pdf-text-layer' : 'empty' };
@@ -235,7 +244,7 @@ async function extraerTextoCrudo(bytes: Uint8Array, opts: ExtraerTextoOpts = {})
   //    tiene valor (sin MIME se habría tratado como PDF arriba) y nunca es
   //    octet-stream: se manda tal cual, sin inventar un valor que Vertex rechace.
   if (ocr && mime && !contenedor) {
-    const t = await ocrTolerante({ platformUrl: ocr.platformUrl, serviceKey: ocr.serviceKey, bytes, mimeType: mime });
+    const t = await ocrTolerante({ ...destinoOcr(ocr), bytes, mimeType: mime });
     if (t) return { texto: t, chars: noEspacios(t), metodo: 'ocr' };
   }
   return { texto: '', chars: 0, metodo: 'empty' };
@@ -297,7 +306,7 @@ async function completarPaginasEscaneadas(
   if (separable) {
     // Varios tramos a la vez: 54 páginas en 3 tramos seguidos eran 90 s dentro de la subida (límite de Cloud Run: 300 s).
     const textos = await enParalelo(subs, OCR_EN_PARALELO, (sub) =>
-      ocrTolerante({ platformUrl: ocr.platformUrl, serviceKey: ocr.serviceKey, bytes: sub, mimeType: 'application/pdf' }));
+      ocrTolerante({ ...destinoOcr(ocr), bytes: sub, mimeType: 'application/pdf' }));
     textos.forEach((t, k) => {
       const tramo = tramos[k];
       if (!t) return; // ese tramo se queda con lo que tuviera de capa de texto
@@ -306,7 +315,7 @@ async function completarPaginasEscaneadas(
     });
   }
   if (!separable) {
-    const t = await ocrTolerante({ platformUrl: ocr.platformUrl, serviceKey: ocr.serviceKey, bytes, mimeType: 'application/pdf' });
+    const t = await ocrTolerante({ ...destinoOcr(ocr), bytes, mimeType: 'application/pdf' });
     return t ? { texto: t, aviso: 'El documento tiene páginas escaneadas y se ha transcrito entero por OCR.' } : null;
   }
   if (!cubiertas.size) return null;
@@ -332,7 +341,7 @@ async function ocrDeImagenesConTexto(bytes: Uint8Array, ocr: OcrConfig): Promise
   const imagenes = imagenesIncrustadas(bytes).filter((im) => im.bytes.length >= MINIMO_BYTES_ESCANEO_CON_TEXTO);
   const partes: string[] = [];
   for (const [k, im] of imagenes.entries()) {
-    const t = await ocrTolerante({ platformUrl: ocr.platformUrl, serviceKey: ocr.serviceKey, bytes: im.bytes, mimeType: im.mime });
+    const t = await ocrTolerante({ ...destinoOcr(ocr), bytes: im.bytes, mimeType: im.mime });
     if (t) partes.push(`[Imagen ${k + 1} de ${imagenes.length} incrustada en el documento, transcrita por OCR]\n${t}`);
   }
   return partes.length ? partes.join('\n\n') : null;
