@@ -52,18 +52,50 @@ export function markdownATextoPlano(md: string): string {
 export interface CitaParaCopiar {
   titulo?: string | null;
   referenciaBoe?: string | null;
+  /** Fecha de la resolución (ISO o `AAAA-MM-DD`): sale como dd/mm/aaaa. */
+  fecha?: string | null;
+  /** Etiqueta corta de la clase, ya traducida (DGSJFP, Legislación…). */
+  claseCorto?: string | null;
+  /** Enlace absoluto a la ficha de la resolución en Consultor. */
+  url?: string | null;
+}
+
+/** Tope del extracto que acompaña a la referencia: el título de muchas resoluciones es doctrina. */
+const MAX_TITULO_FUENTE = 300;
+
+/** `2024-12-16…` → `16/12/2024`, sin pasar por la zona horaria. Lo que no se entienda, tal cual. */
+export function fechaFuente(fecha: string | null | undefined): string {
+  if (!fecha) return "";
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(fecha.trim());
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : fecha.trim();
+}
+
+/**
+ * #1203 — Cómo se nombra una fuente al copiar o imprimir: lo mismo que la lista de Fuentes de
+ * la pantalla (clase · referencia del BOE · fecha), luego el título y el enlace a la ficha.
+ * Con solo el título no se sabía QUÉ resolución era: en las de la DGSJFP el «título» es un
+ * extracto de su doctrina («En la fusión de sociedades, no se requerirá…»).
+ */
+export function nombreFuente(c: CitaParaCopiar): string {
+  const ref = (c.referenciaBoe || "").trim();
+  const cabeza = [(c.claseCorto || "").trim(), ref, fechaFuente(c.fecha)].filter(Boolean).join(" · ");
+  let tit = (c.titulo || "").trim();
+  if (tit === ref) tit = "";
+  if (tit.length > MAX_TITULO_FUENTE) tit = `${tit.slice(0, MAX_TITULO_FUENTE).trimEnd()}…`;
+  const url = (c.url || "").trim();
+  return [cabeza, tit, url].filter(Boolean).join(" — ");
 }
 
 /**
  * #1182 — Copiar llevaba solo el texto: los `[1]`, `[2]` de la respuesta llegaban al Word sin
  * decir a qué resolución remitían, y el notario no podía enviar la respuesta así. Se añade
- * debajo la lista de fuentes con su número, la misma que sale al imprimir (título o, si no
- * lo hay, la referencia del BOE). Sin citas, el texto no cambia.
+ * debajo la lista de fuentes con su número, la misma que sale al imprimir. #1203: cada fuente
+ * con clase, referencia, fecha, título y enlace (`nombreFuente`). Sin citas, el texto no cambia.
  */
 export function anadirFuentes(texto: string, citas: CitaParaCopiar[] | undefined, titulo: string): string {
   const lineas = (citas ?? [])
     .map((c, n) => {
-      const nombre = (c.titulo || c.referenciaBoe || "").trim();
+      const nombre = nombreFuente(c);
       return nombre ? `- [${n + 1}] ${nombre}` : "";
     })
     .filter(Boolean);
@@ -76,7 +108,22 @@ export function anadirFuentes(texto: string, citas: CitaParaCopiar[] | undefined
  * no confunda las tildes.
  */
 export function htmlParaCopiar(markdown: string): string {
-  return `<meta charset="utf-8"><div>${renderMarkdown(markdown)}</div>`;
+  return `<meta charset="utf-8"><div>${enlazarUrls(renderMarkdown(markdown))}</div>`;
+}
+
+/**
+ * #1203 — Las direcciones `https://…` del HTML ya renderizado pasan a ser enlaces, para que en
+ * Word se pueda pinchar la ficha de cada fuente. Solo fuera de etiquetas (no toca atributos).
+ */
+export function enlazarUrls(html: string): string {
+  return html
+    .split(/(<[^>]*>)/)
+    .map((trozo) =>
+      trozo.startsWith("<")
+        ? trozo
+        : trozo.replace(/https:\/\/[^\s<"]+[^\s<".,;:)]/g, (u) => `<a href="${u}">${u}</a>`),
+    )
+    .join("");
 }
 
 /**

@@ -35,7 +35,7 @@ import {
 // mientras el chat enseñaba `$$\text{22.068,00 €} \times 1,1000$$` (#31, Lara,
 // 28-sep-2026). Un solo renderizador para los dos.
 import { renderMarkdown } from "./markdown";
-import { anadirFuentes, copiarHtmlYTexto, extraerDescripcionesDH, markdownATextoPlano } from "./mycobot-copiar";
+import { anadirFuentes, copiarHtmlYTexto, extraerDescripcionesDH, markdownATextoPlano, nombreFuente, enlazarUrls, type CitaParaCopiar } from "./mycobot-copiar";
 import { useI18n } from "../i18n/i18n-context";
 import { AiBadge, type AiTrace } from "./ai-badge";
 import { SinCreditos, esErrorDeCreditos } from "./sin-creditos";
@@ -481,9 +481,29 @@ export function MycoBotRail({
   // #1057 — Se copia en HTML (Word lo pega con formato, sin `**` ni `###`) y en texto.
   // #1182 — La respuesta entera se copia con sus fuentes numeradas debajo (las del `[n]`), como
   // al imprimir; las descripciones de la skill DH, no (son texto para pegar en la escritura).
+  // #1203 — Las fuentes se nombran al copiar e imprimir como en la lista de la pantalla (clase ·
+  // referencia · fecha) más el título y el enlace ABSOLUTO a la ficha: dentro de Consultor
+  // (`consultorUrl=""`) el del propio dominio; en otras apps, el de Consultor; sin él, sin enlace.
+  const citasParaCopiar = useCallback(
+    (citas: Cita[] | undefined): CitaParaCopiar[] =>
+      (citas ?? []).map((c) => {
+        const base =
+          consultorUrl === ""
+            ? typeof window !== "undefined" ? window.location.origin : ""
+            : (consultorUrl ?? "").replace(/\/$/, "");
+        return {
+          titulo: c.titulo,
+          referenciaBoe: c.referenciaBoe,
+          fecha: c.fecha,
+          claseCorto: c.clase ? t(`ui.mycobot.clasesCorto.${c.clase}`) || c.clase : null,
+          url: base && c.resolucionId ? `${base}/resoluciones/${c.resolucionId}` : null,
+        };
+      }),
+    [consultorUrl, t],
+  );
   const copyAnswer = useCallback(async (idx: number, text: string, soloDescripcionesDH = false, citas?: Cita[]) => {
     const clave = soloDescripcionesDH ? `${idx}:dh` : String(idx);
-    const md = soloDescripcionesDH ? extraerDescripcionesDH(text) : anadirFuentes(text, citas, t("ui.mycobot.sources"));
+    const md = soloDescripcionesDH ? extraerDescripcionesDH(text) : anadirFuentes(text, citasParaCopiar(citas), t("ui.mycobot.sources"));
     if (!md) return;
     try {
       await copiarHtmlYTexto(md, soloDescripcionesDH ? markdownATextoPlano(md) : md);
@@ -492,7 +512,7 @@ export function MycoBotRail({
     } catch {
       // Portapapeles no disponible (permiso/contexto no seguro): no rompemos nada.
     }
-  }, [t]);
+  }, [t, citasParaCopiar]);
   /**
    * #24 — «Sería deseable poder imprimir las respuestas del consultor
    * directamente, sin copiar y pegar en un Word. No deja imprimir selección de
@@ -516,8 +536,8 @@ export function MycoBotRail({
         x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
       const cuerpo = bloques
         .map(({ pregunta, m }) => {
-          const citas = (m.citas ?? [])
-            .map((c, n) => `<li><span class="n">[${n + 1}]</span> ${esc(c.titulo || c.referenciaBoe || "")}</li>`)
+          const citas = citasParaCopiar(m.citas)
+            .map((c, n) => `<li><span class="n">[${n + 1}]</span> ${enlazarUrls(esc(nombreFuente(c)))}</li>`)
             .join("");
           const ayuda = (m.citasAyuda ?? [])
             .map((c) => `<li>${esc(c.title || c.section || "")}</li>`)
@@ -589,7 +609,7 @@ export function MycoBotRail({
       doc.close();
       window.setTimeout(lanzar, 300);
     },
-    [t],
+    [t, citasParaCopiar],
   );
 
   const preguntaDe = useCallback(

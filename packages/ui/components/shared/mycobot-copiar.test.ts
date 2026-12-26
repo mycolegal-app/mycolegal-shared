@@ -5,8 +5,11 @@ import {
   copiarConEvento,
   copiarHtmlYTexto,
   extraerDescripcionesDH,
+  enlazarUrls,
+  fechaFuente,
   htmlParaCopiar,
   markdownATextoPlano,
+  nombreFuente,
 } from "./mycobot-copiar";
 
 const RESPUESTA_DH = [
@@ -156,5 +159,50 @@ describe("copiar con las fuentes (#1182)", () => {
     const html = htmlParaCopiar(anadirFuentes("Texto [1].", citas.slice(0, 1), "Fuentes"));
     expect(html).toContain("<strong>Fuentes</strong>");
     expect(html).toMatch(/<li>\[1\] RSN 15-1-2025/);
+  });
+});
+
+describe("cada fuente dice QUÉ resolución es (#1203)", () => {
+  const dgsjfp = {
+    claseCorto: "DGSJFP",
+    referenciaBoe: "BOE-A-2025-2342",
+    fecha: "2024-12-16T00:00:00.000Z",
+    titulo: "En la fusión de sociedades, no se requerirá la sección del informe destinada a los trabajadores",
+    url: "https://consultor.mycolegal.app/resoluciones/abc123",
+  };
+
+  it("clase · referencia · fecha — título — enlace, como la lista de la pantalla", () => {
+    expect(nombreFuente(dgsjfp)).toBe(
+      "DGSJFP · BOE-A-2025-2342 · 16/12/2024 — En la fusión de sociedades, no se requerirá la sección del informe destinada a los trabajadores — https://consultor.mycolegal.app/resoluciones/abc123",
+    );
+  });
+
+  it("la copia lleva la referencia del BOE aunque haya título", () => {
+    const out = anadirFuentes("Así lo dice [1].", [dgsjfp], "Fuentes");
+    expect(out).toContain("- [1] DGSJFP · BOE-A-2025-2342 · 16/12/2024 — En la fusión");
+  });
+
+  it("la fecha no se mueve de día por la zona horaria; lo que no es ISO sale tal cual", () => {
+    expect(fechaFuente("2026-08-06")).toBe("06/08/2026");
+    expect(fechaFuente("2026-08-06T23:30:00-02:00")).toBe("06/08/2026");
+    expect(fechaFuente("agosto 2026")).toBe("agosto 2026");
+    expect(fechaFuente(null)).toBe("");
+  });
+
+  it("el título que repite la referencia no se duplica y el muy largo se corta", () => {
+    expect(nombreFuente({ referenciaBoe: "BOE-A-1", titulo: "BOE-A-1" })).toBe("BOE-A-1");
+    const largo = nombreFuente({ referenciaBoe: "R", titulo: "x".repeat(500) });
+    expect(largo.length).toBeLessThan(320);
+    expect(largo.endsWith("…")).toBe(true);
+  });
+
+  it("en el HTML para Word el enlace a la ficha se puede pinchar", () => {
+    const html = htmlParaCopiar(anadirFuentes("Texto [1].", [dgsjfp], "Fuentes"));
+    expect(html).toContain('<a href="https://consultor.mycolegal.app/resoluciones/abc123">https://consultor.mycolegal.app/resoluciones/abc123</a>');
+  });
+
+  it("enlazarUrls no toca atributos ni la puntuación final", () => {
+    expect(enlazarUrls('<a href="https://x.es/a">y</a>')).toBe('<a href="https://x.es/a">y</a>');
+    expect(enlazarUrls("ver https://x.es/a.")).toBe('ver <a href="https://x.es/a">https://x.es/a</a>.');
   });
 });
