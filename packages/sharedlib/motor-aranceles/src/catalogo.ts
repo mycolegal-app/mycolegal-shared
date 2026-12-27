@@ -316,6 +316,11 @@ export interface Efecto {
    */
   foliosAnadidos?: number;
   /**
+   * Cambia la marca `sinSuplidos` de la fila para el caso (acta de transparencia voluntaria: sí lleva los suplidos de
+   * todo documento aunque la fila 1650 diga que no). Sólo en reglas; la última regla aplicada que lo diga manda.
+   */
+  sinSuplidos?: boolean;
+  /**
    * Documento redactado que no llega a autorizarse por desistimiento (Arancel, Anexo II, norma general 7.ª): se cobra
    * `pct` de las líneas de esos apartados (prefijos: «1» = todo el número 1) y de los especiales de importe fijo; el
    * resto del Arancel no se cobra. Sólo en un conmutador de ámbito `documento` (lo aplica `calcularMinuta`).
@@ -433,7 +438,7 @@ export function filaDelActo(cat: CatalogoArancel, codigo: string): FilaActo | nu
 // ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 // Validación: la misma idea que `build_catalogs.py` (un error de escritura aborta, no llega a una minuta).
 
-const EFECTOS = ['apartado', 'reduccionPct', 'basePct', 'noCobrar', 'especial', 'conceptos', 'escala', 'sinRebaja', 'reduccionAdicionalPct', 'folios', 'foliosAnadidos', 'desistimiento'];
+const EFECTOS = ['apartado', 'reduccionPct', 'basePct', 'noCobrar', 'especial', 'conceptos', 'escala', 'sinRebaja', 'reduccionAdicionalPct', 'folios', 'foliosAnadidos', 'sinSuplidos', 'desistimiento'];
 const TIPOS_HECHO: TipoHecho[] = ['IMPORTE', 'NUMERO', 'SI_NO', 'OPCION', 'LISTA_IMPORTES'];
 
 function validarCondicion(
@@ -655,6 +660,7 @@ export function validarCatalogo(cat: CatalogoArancel): string[] {
       if (r.efecto?.apartado && !k.has(r.efecto.apartado)) errores.push(`${donde}: apartado «${r.efecto.apartado}» no existe`);
       if (r.efecto?.reduccionAdicionalPct != null && !pctValido(r.efecto.reduccionAdicionalPct)) errores.push(`${donde}: reducción adicional no válida`);
       if (r.efecto?.foliosAnadidos != null && !(positivo(r.efecto.foliosAnadidos) && Number.isInteger(r.efecto.foliosAnadidos))) errores.push(`${donde}: folios añadidos no válidos (un entero mayor que 0)`);
+      if (r.efecto?.sinSuplidos != null && typeof r.efecto.sinSuplidos !== 'boolean') errores.push(`${donde}: sinSuplidos tiene que ser sí o no`);
       if (r.efecto?.desistimiento != null) errores.push(`${donde}: el desistimiento sólo va en un conmutador de ámbito documento`);
       for (const ix of r.conceptos ?? []) if (!f.conceptos?.[ix]) errores.push(`${donde}: concepto ${ix} no existe`);
       for (const ix of r.adicionales ?? []) if (!f.adicionales?.[ix]) errores.push(`${donde}: adicional ${ix} no existe`);
@@ -711,6 +717,7 @@ export function validarCatalogo(cat: CatalogoArancel): string[] {
       const permitidas = EFECTOS;
       for (const k of claveEf) if (!permitidas.includes(k)) errores.push(`conmutador ${c.id} · ${o.codigo}: efecto «${k}» desconocido`);
       if (e.foliosAnadidos != null) errores.push(`conmutador ${c.id} · ${o.codigo}: los folios añadidos sólo van en las reglas de la fila`);
+      if (e.sinSuplidos != null) errores.push(`conmutador ${c.id} · ${o.codigo}: sinSuplidos sólo va en las reglas de la fila`);
       if (e.apartado && !todas.has(e.apartado)) errores.push(`conmutador ${c.id} · ${o.codigo}: apartado «${e.apartado}» no existe`);
       if (e.escala && !todas.has(e.escala) && ![...todas].some((k) => k.startsWith(`${e.escala}.`))) errores.push(`conmutador ${c.id} · ${o.codigo}: escala «${e.escala}» no existe`);
       if (e.especial && !idsEspeciales.has(e.especial)) errores.push(`conmutador ${c.id} · ${o.codigo}: especial «${e.especial}» no existe`);

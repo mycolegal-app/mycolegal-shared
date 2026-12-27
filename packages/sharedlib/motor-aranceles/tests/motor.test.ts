@@ -804,3 +804,27 @@ describe('cotejo con el Manual de minutación (Catálogo, 27-dic: F3–F6)', () 
     expect(validarCatalogo(mala)).toEqual(['acto REMISION · regla 1: folios añadidos no válidos (un entero mayor que 0)']);
   });
 });
+
+describe('sinSuplidos por regla (Catálogo, 27-dic: acta de transparencia voluntaria)', () => {
+  it('la regla de la voluntaria devuelve los suplidos que la fila 1650 quita', () => {
+    const c = structuredClone(CAT);
+    c.costes.push({ codigo: 'PAPEL', nombre: 'Papel timbrado', clase: 'SUPLIDO', bloque: 2, iva: false, retencion: false, importe: 0.15, fundamento: 'prueba', siempre: true, por: ['FOLIO_MATRIZ'] });
+    c.hechos!.push({ nombre: 'actaTransparenciaVoluntaria', tipo: 'SI_NO', descripcion: 'Acta voluntaria' });
+    const f = c.actos.find((x) => x.id === 'SIN_DERECHOS')!;
+    f.sinSuplidos = true;
+    f.reglas = [{ si: { hecho: 'actaTransparenciaVoluntaria', igual: true }, efecto: { conceptos: [{ apartado: '1.1.c', concepto: 'Acta' }], sinSuplidos: false }, descripcion: 'Voluntaria', fundamento: 'prueba' }];
+    expect(validarCatalogo(c)).toEqual([]);
+    const costes = costesDelDocumento(c, { foliosMatriz: 6 }, F);
+    const suplidos = (vol: boolean) => {
+      const e = conceptosDelActo(c, { codigo: '1650', hechos: { foliosMatriz: 6, valores: { actaTransparenciaVoluntaria: vol } }, fecha: F });
+      return calcularMinuta(c, { fecha: F, conceptos: e.conceptos, especiales: e.especiales, costes }).bloques.suplidos;
+    };
+    expect(suplidos(false)).toBe(0);
+    expect(suplidos(true)).toBe(0.9);
+    // Conceptos sin la marca (los pone la app a mano): manda la fila.
+    expect(calcularMinuta(c, { fecha: F, conceptos: [{ apartado: 'sin-derechos', concepto: 'x', fila: 'SIN_DERECHOS' }], costes }).bloques.suplidos).toBe(0);
+    const mala = structuredClone(c);
+    mala.conmutadores[0].opciones[0].efecto = { sinSuplidos: false };
+    expect(validarCatalogo(mala).some((e) => e.includes('sinSuplidos sólo va en las reglas'))).toBe(true);
+  });
+});

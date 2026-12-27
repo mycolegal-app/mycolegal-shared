@@ -1,5 +1,12 @@
 # mycolegal-sharedlib — Changelog
 
+## 0.12.86 — motor de aranceles: una regla puede quitar o devolver los suplidos de todo documento (2026-12-27)
+
+- Efecto de regla `sinSuplidos: true|false`: manda sobre `FilaActo.sinSuplidos` para el caso (acta de transparencia
+  voluntaria en la fila 1650: sí lleva papel timbrado). Sólo en reglas; en un conmutador es un error de validación.
+- `conceptosDelActo` marca cada concepto con `sinSuplidos` y `calcularMinuta` lo usa; si la app trae conceptos sin la
+  marca, manda la de la fila como en 0.12.85. Sin catálogos que lo usen, las minutas no cambian. Tests 80/80 (Catálogo).
+
 ## 0.12.85 — motor de aranceles: cuatro fallos del cotejo con el Manual de minutación (2026-12-27)
 
 - F3 · un adicional `opcional` con base 0 ya no se da (antes cobraba el mínimo: novación 1216 con aumento 0).

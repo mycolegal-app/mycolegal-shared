@@ -41,6 +41,8 @@ export interface ConceptoMinuta {
   /** Variante del concepto para los conmutadores (folio «electronico»). */
   variante?: string | null;
   noCobrar?: boolean | null;
+  /** La fila del acto (o una regla suya) dice que el documento no lleva los suplidos de todo documento. */
+  sinSuplidos?: boolean | null;
   /** Copia que pasa de las que el especial incluye (`copiasIncluidas`): su «por todos los conceptos» no la absorbe. */
   cobraAparte?: boolean | null;
   /** Línea del número 7: folios que el acto añade a la matriz (acuse unido); `calcularMinuta` los suma a los suplidos por folio. */
@@ -544,8 +546,10 @@ const esDeDocumento = (def: Coste | undefined) => !!def && (!!def.siempre || !!d
  */
 function costesDeLaMinuta(cat: CatalogoArancel, encargo: EncargoMinuta, avisos: string[]): (LineaCoste & { micro: Micro })[] {
   const anadidos = encargo.conceptos.reduce((a, c) => a + (c.apartado === '7' && c.foliosAnadidos ? c.foliosAnadidos : 0), 0);
-  const filas = [...new Set(encargo.conceptos.map((c) => c.fila).filter((f): f is string => !!f))].map((id) => cat.actos.find((f) => f.id === id));
-  const porFila = filas.length > 0 && filas.every((f) => !!f?.sinSuplidos);
+  // Lo que diga cada concepto (fila + reglas, de `conceptosDelActo`); si la app no lo trae, la marca de la fila.
+  const deFila = encargo.conceptos.filter((c) => !!c.fila);
+  const filas = [...new Set(deFila.map((c) => c.fila!))].map((id) => cat.actos.find((f) => f.id === id));
+  const porFila = deFila.length > 0 && deFila.every((c) => c.sinSuplidos ?? !!cat.actos.find((f) => f.id === c.fila)?.sinSuplidos);
   const porEspecial = (encargo.especiales ?? []).map((ea) => cat.especiales.find((e) => e.id === ea.id)).find((e) => !!e?.sinSuplidos);
   const sin = porEspecial ? porEspecial.fundamento : porFila ? filas[0]!.fundamento : null;
   const salida: (LineaCoste & { micro: Micro })[] = [];

@@ -268,6 +268,7 @@ export function conceptosDelActo(
   const faltanTodos = new Set<string>();
   let folios = fila.folios ?? null;
   let foliosAnadidos = 0;
+  let sinSuplidos = !!fila.sinSuplidos;
 
   // Reglas condicionales de la fila (hechos del caso): pueden cambiar los conceptos o el especial. Van antes que los
   // conmutadores, para que una opción de la notaría (LCCI sin el 25 %…) prevalezca sobre la regla general.
@@ -293,6 +294,7 @@ export function conceptosDelActo(
     if (r.efecto.especial) especial = r.efecto.especial;
     if (r.efecto.folios !== undefined) folios = r.efecto.folios ?? {};
     if (r.efecto.foliosAnadidos) foliosAnadidos += r.efecto.foliosAnadidos;
+    if (r.efecto.sinSuplidos != null) sinSuplidos = r.efecto.sinSuplidos;
     aplicables.push({ r, desc: r.descripcion });
   }
 
@@ -301,7 +303,7 @@ export function conceptosDelActo(
     for (let c of conceptoDeFila(cf, fila, h, grupo, avisos, defs, faltanTodos)) {
       for (const { r, desc } of aplicables) {
         if (r.conceptos && !r.conceptos.includes(ix)) continue;
-        const { conceptos: _c, especial: _e, folios: _f, foliosAnadidos: _a, ...resto } = r.efecto;
+        const { conceptos: _c, especial: _e, folios: _f, foliosAnadidos: _a, sinSuplidos: _s, ...resto } = r.efecto;
         if (Object.keys(resto).length) c = aplicarEfecto(c, resto, null, desc);
         else c = { ...c, reglas: [...(c.reglas ?? []), desc] };
       }
@@ -321,7 +323,7 @@ export function conceptosDelActo(
     for (let c of conceptoDeFila(cf, fila, h, grupo, avisos, defs, faltanTodos)) {
       for (const { r, desc } of aplicables) {
         if (!r.adicionales?.includes(ix)) continue;
-        const { conceptos: _c, especial: _e, folios: _f, foliosAnadidos: _a, ...resto } = r.efecto;
+        const { conceptos: _c, especial: _e, folios: _f, foliosAnadidos: _a, sinSuplidos: _s, ...resto } = r.efecto;
         c = aplicarEfecto(c, resto, null, desc);
       }
       conceptos.push(c);
@@ -416,6 +418,8 @@ export function conceptosDelActo(
 
   // Conmutadores de ámbito por apartado o globales (folio electrónico…).
   conceptos = aplicarConmutadoresDeAmbito(cat, conceptos, politica, conmutadores, avisos);
+  // Lo que deciden la fila y sus reglas sobre los suplidos de todo documento viaja en cada concepto (`calcularMinuta`).
+  conceptos = conceptos.map((c) => (c.fila === fila.id ? { ...c, sinSuplidos } : c));
 
   // Los suplementos del especial (garaje, trastero…) leen sus hechos de `hechosEspecial` o, si no, de los del caso.
   const especiales: EspecialAplicado[] = especial ? [{ id: especial, grupo, hechos: { ...(h.valores ?? {}), ...(h.hechosEspecial ?? {}) } }] : [];
