@@ -41,6 +41,10 @@ export interface ConceptoMinuta {
   /** Variante del concepto para los conmutadores (folio «electronico»). */
   variante?: string | null;
   noCobrar?: boolean | null;
+  /** Copia que pasa de las que el especial incluye (`copiasIncluidas`): su «por todos los conceptos» no la absorbe. */
+  cobraAparte?: boolean | null;
+  /** Línea del número 7: folios que el acto añade a la matriz (acuse unido); `calcularMinuta` los suma a los suplidos por folio. */
+  foliosAnadidos?: number | null;
   /** Sin la rebaja de la versión aunque el apartado la lleve (conmutador de la notaría). */
   sinRebaja?: boolean | null;
   /** Origen, para la traza. */
@@ -184,6 +188,8 @@ export interface LineaCoste {
   iva: boolean;
   retencion: boolean;
   fundamento?: string;
+  /** Suplido de todo documento que este documento no lleva (acta sin derechos, error de la notaría): va a 0. */
+  noCobrar?: boolean;
 }
 
 export interface Minuta {
@@ -349,7 +355,7 @@ function aplicarEspeciales(cat: CatalogoArancel, encargo: EncargoMinuta, interna
         i.fundamento = `${i.fundamento}; ${e.fundamento}`;
         continue;
       }
-      if (absorbe.length && absorbido(i.c.apartado, absorbe)) {
+      if (absorbe.length && absorbido(i.c.apartado, absorbe) && !i.c.cobraAparte) {
         i.bruto = BigInt(0);
         i.minimoTrasDescuento = null;
         marcar(i, 'incluido', `incluido en «${e.nombre}» (por todos los conceptos)`, BigInt(0));
@@ -527,6 +533,38 @@ export function costesDelDocumento(
   });
 }
 
+/** Coste de todo documento (lo supone `costesDelDocumento`). */
+const esDeDocumento = (def: Coste | undefined) => !!def && (!!def.siempre || !!def.siempreSi);
+
+/**
+ * Las líneas de coste, con dos ajustes del documento que la app no tiene que saber:
+ * · folios que el acto añade a la matriz (`foliosAnadidos` de la línea del 7): suman a los costes de todo documento por
+ *   folio de matriz (papel timbrado);
+ * · documento sin suplidos (todas sus filas `sinSuplidos`, o un especial `sinSuplidos`): los de todo documento van a 0.
+ */
+function costesDeLaMinuta(cat: CatalogoArancel, encargo: EncargoMinuta, avisos: string[]): (LineaCoste & { micro: Micro })[] {
+  const anadidos = encargo.conceptos.reduce((a, c) => a + (c.apartado === '7' && c.foliosAnadidos ? c.foliosAnadidos : 0), 0);
+  const filas = [...new Set(encargo.conceptos.map((c) => c.fila).filter((f): f is string => !!f))].map((id) => cat.actos.find((f) => f.id === id));
+  const porFila = filas.length > 0 && filas.every((f) => !!f?.sinSuplidos);
+  const porEspecial = (encargo.especiales ?? []).map((ea) => cat.especiales.find((e) => e.id === ea.id)).find((e) => !!e?.sinSuplidos);
+  const sin = porEspecial ? porEspecial.fundamento : porFila ? filas[0]!.fundamento : null;
+  const salida: (LineaCoste & { micro: Micro })[] = [];
+  for (const c of encargo.costes ?? []) {
+    const def = c.codigo ? vigenteCoste(cat, c.codigo, encargo.fecha) : undefined;
+    let cc = c;
+    const porFolio = def?.por?.filter((p) => p === 'FOLIO_MATRIZ').length ?? 0;
+    if (anadidos && esDeDocumento(def) && porFolio && c.unidades != null) cc = { ...c, unidades: c.unidades + anadidos * porFolio };
+    const l = lineaCoste(cat, encargo.fecha, cc, avisos);
+    if (!l) continue;
+    if (sin != null && esDeDocumento(def)) {
+      salida.push({ ...l, importe: 0, micro: BigInt(0), noCobrar: true, fundamento: `${porEspecial ? porEspecial.nombre : 'Documento sin derechos'}: no lleva este suplido (${sin})` });
+      continue;
+    }
+    salida.push(l);
+  }
+  return salida;
+}
+
 /** Calcula la minuta. No lanza: lo que no puede calcular lo dice en `avisos` y deja `completa: false`. */
 export function calcularMinuta(cat: CatalogoArancel, encargo: EncargoMinuta): Minuta {
   const avisos: string[] = [];
@@ -573,7 +611,7 @@ export function calcularMinuta(cat: CatalogoArancel, encargo: EncargoMinuta): Mi
   }
   avisos.push(...avisosDescuento);
 
-  const costes = (encargo.costes ?? []).map((c) => lineaCoste(cat, encargo.fecha, c, avisos)).filter((x): x is LineaCoste & { micro: Micro } => !!x);
+  const costes = costesDeLaMinuta(cat, encargo, avisos);
 
   // Bloques, cada uno al céntimo sólo en su suma.
   const arancel = alCentimo(suma(netos));

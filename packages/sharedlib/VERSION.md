@@ -1,5 +1,17 @@
 # mycolegal-sharedlib — Changelog
 
+## 0.12.85 — motor de aranceles: cuatro fallos del cotejo con el Manual de minutación (2026-12-27)
+
+- F3 · un adicional `opcional` con base 0 ya no se da (antes cobraba el mínimo: novación 1216 con aumento 0).
+- F4 · `Especial.copiasIncluidas {autorizadas, simples}`: las copias que pasen de ahí se cobran por el 4.1/4.2 aunque el
+  especial absorba «*» (VPO primera transmisión: una autorizada y dos simples). Línea con `cobraAparte`.
+- F5 · `FilaActo.sinSuplidos` y `Especial.sinSuplidos`: si todas las filas de la minuta lo dicen, o rige un especial que
+  lo dice, `calcularMinuta` deja a 0 los costes de todo documento (`siempre`/`siempreSi`) con `noCobrar` y el fundamento
+  (acta 1650, subsanación por error de la notaría).
+- F6 · efecto de regla `foliosAnadidos` (entero > 0): suma al número 7 y `calcularMinuta` lo suma a los costes de todo
+  documento por FOLIO_MATRIZ (acuse unido al acta de remisión 1629). `ExpansionActo.foliosAnadidos`.
+- Sin cambios en las apps: F5 y F6 los resuelve `calcularMinuta` con lo que ya le llega. Tests 79/79 (Catálogo, 27-dic).
+
 ## 0.12.84 — motor de aranceles: una tarifa nueva de un coste con el mismo código y otra fecha (2026-12-23)
 
 - `validarCatalogo` daba «coste X: repetido» a dos filas con el mismo código aunque tuvieran distinto `vigenteDesde`.

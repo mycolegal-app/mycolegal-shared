@@ -206,6 +206,11 @@ export interface FilaActo {
   conmutadores?: string[] | null;
   /** Reglas que dependen de los hechos del caso (vivienda, VPO, caducidad…), en orden. */
   reglas?: ReglaFila[] | null;
+  /**
+   * El documento no lleva los suplidos de todo documento (papel timbrado, sello…: costes `siempre`/`siempreSi`): acta de
+   * transparencia preceptiva (1650, sin derechos). Si todas las filas de la minuta lo dicen, `calcularMinuta` los deja a 0.
+   */
+  sinSuplidos?: boolean | null;
   notas?: string | null;
   /** La nota sólo explica: no contiene reglas de cálculo (para la comprobación de notas del build). */
   notasExplicativas?: boolean | null;
@@ -231,6 +236,13 @@ export interface Especial {
   suplementos?: { hecho: string; importe: number; concepto: string }[] | null;
   /** Prefijos de apartado que no se cobran aparte («por todos los conceptos» = `['*']`). */
   absorbe?: string[] | null;
+  /**
+   * Copias que el especial incluye; las que pasen de ahí se cobran aparte por el 4.1 y el 4.2 aunque `absorbe` diga
+   * «*» (VPO primera transmisión: «la copia autorizada y dos copias simples»). Sin él, `absorbe` manda sobre todas.
+   */
+  copiasIncluidas?: { autorizadas?: number | null; simples?: number | null } | null;
+  /** Con este especial el documento no lleva los suplidos de todo documento (subsanación por error de la notaría). */
+  sinSuplidos?: boolean | null;
   /** Quién paga (ACREEDOR en las cancelaciones y moratorias). Informativo. */
   paga?: string | null;
   fundamento: string;
@@ -298,6 +310,11 @@ export interface Efecto {
   reduccionAdicionalPct?: number;
   /** Otras franquicias de folios para el acto (cancelación por caducidad: como cualquier documento). Sólo en reglas. */
   folios?: FoliosFila | null;
+  /**
+   * Folios que el acto añade a la matriz (el acuse de recibo unido al acta de remisión): suman a `foliosMatriz` para el
+   * número 7 y para los suplidos por folio de matriz. Sólo en reglas.
+   */
+  foliosAnadidos?: number;
   /**
    * Documento redactado que no llega a autorizarse por desistimiento (Arancel, Anexo II, norma general 7.ª): se cobra
    * `pct` de las líneas de esos apartados (prefijos: «1» = todo el número 1) y de los especiales de importe fijo; el
@@ -416,7 +433,7 @@ export function filaDelActo(cat: CatalogoArancel, codigo: string): FilaActo | nu
 // ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 // Validación: la misma idea que `build_catalogs.py` (un error de escritura aborta, no llega a una minuta).
 
-const EFECTOS = ['apartado', 'reduccionPct', 'basePct', 'noCobrar', 'especial', 'conceptos', 'escala', 'sinRebaja', 'reduccionAdicionalPct', 'folios', 'desistimiento'];
+const EFECTOS = ['apartado', 'reduccionPct', 'basePct', 'noCobrar', 'especial', 'conceptos', 'escala', 'sinRebaja', 'reduccionAdicionalPct', 'folios', 'foliosAnadidos', 'desistimiento'];
 const TIPOS_HECHO: TipoHecho[] = ['IMPORTE', 'NUMERO', 'SI_NO', 'OPCION', 'LISTA_IMPORTES'];
 
 function validarCondicion(
@@ -637,6 +654,7 @@ export function validarCatalogo(cat: CatalogoArancel): string[] {
       if (r.efecto?.especial && !idsEspeciales.has(r.efecto.especial)) errores.push(`${donde}: especial «${r.efecto.especial}» no existe`);
       if (r.efecto?.apartado && !k.has(r.efecto.apartado)) errores.push(`${donde}: apartado «${r.efecto.apartado}» no existe`);
       if (r.efecto?.reduccionAdicionalPct != null && !pctValido(r.efecto.reduccionAdicionalPct)) errores.push(`${donde}: reducción adicional no válida`);
+      if (r.efecto?.foliosAnadidos != null && !(positivo(r.efecto.foliosAnadidos) && Number.isInteger(r.efecto.foliosAnadidos))) errores.push(`${donde}: folios añadidos no válidos (un entero mayor que 0)`);
       if (r.efecto?.desistimiento != null) errores.push(`${donde}: el desistimiento sólo va en un conmutador de ámbito documento`);
       for (const ix of r.conceptos ?? []) if (!f.conceptos?.[ix]) errores.push(`${donde}: concepto ${ix} no existe`);
       for (const ix of r.adicionales ?? []) if (!f.adicionales?.[ix]) errores.push(`${donde}: adicional ${ix} no existe`);
@@ -655,6 +673,12 @@ export function validarCatalogo(cat: CatalogoArancel): string[] {
     if (e.sobre && !todas.has(e.sobre) && ![...todas].some((k) => k.startsWith(`${e.sobre}.`))) errores.push(`especial ${e.id}: apartado «${e.sobre}» no existe`);
     if (!e.sobre && e.importeFijo == null) errores.push(`especial ${e.id}: ni «sobre» ni importe fijo`);
     if (e.reduccionPct != null && !pctValido(e.reduccionPct)) errores.push(`especial ${e.id}: reducción no válida`);
+    if (e.copiasIncluidas) {
+      const { autorizadas, simples } = e.copiasIncluidas;
+      if ((autorizadas != null && !(noNegativo(autorizadas) && Number.isInteger(autorizadas))) || (simples != null && !(noNegativo(simples) && Number.isInteger(simples))))
+        errores.push(`especial ${e.id}: copias incluidas no válidas (enteros desde 0)`);
+      if (!(e.absorbe ?? []).some((p) => p === '*' || p === '4' || p.startsWith('4.'))) errores.push(`especial ${e.id}: copias incluidas sin absorber el número 4`);
+    }
     if (e.minimo != null && e.maximo != null && e.minimo > e.maximo) errores.push(`especial ${e.id}: mínimo mayor que el máximo`);
     if (e.minimoTotal != null && e.maximoTotal != null && e.minimoTotal > e.maximoTotal) errores.push(`especial ${e.id}: mínimo total mayor que el máximo total`);
   }
@@ -686,6 +710,7 @@ export function validarCatalogo(cat: CatalogoArancel): string[] {
       const claveEf = Object.keys(e);
       const permitidas = EFECTOS;
       for (const k of claveEf) if (!permitidas.includes(k)) errores.push(`conmutador ${c.id} · ${o.codigo}: efecto «${k}» desconocido`);
+      if (e.foliosAnadidos != null) errores.push(`conmutador ${c.id} · ${o.codigo}: los folios añadidos sólo van en las reglas de la fila`);
       if (e.apartado && !todas.has(e.apartado)) errores.push(`conmutador ${c.id} · ${o.codigo}: apartado «${e.apartado}» no existe`);
       if (e.escala && !todas.has(e.escala) && ![...todas].some((k) => k.startsWith(`${e.escala}.`))) errores.push(`conmutador ${c.id} · ${o.codigo}: escala «${e.escala}» no existe`);
       if (e.especial && !idsEspeciales.has(e.especial)) errores.push(`conmutador ${c.id} · ${o.codigo}: especial «${e.especial}» no existe`);

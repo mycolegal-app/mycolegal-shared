@@ -729,3 +729,78 @@ describe('copia autorizada electrónica fechada por comunidad', () => {
     expect(validarCatalogo(dobles).join(' | ')).toMatch(/CTN_REMISION_RP: repetido \(vigente desde 2027-01-01\)/);
   });
 });
+
+describe('cotejo con el Manual de minutación (Catálogo, 27-dic: F3–F6)', () => {
+  const conPapel = () => {
+    const c = structuredClone(CAT);
+    c.costes.push({ codigo: 'PAPEL', nombre: 'Papel timbrado', clase: 'SUPLIDO', bloque: 2, iva: false, retencion: false, importe: 0.15, fundamento: 'prueba', siempre: true, por: ['FOLIO_MATRIZ', 'FOLIO_COPIA_AUTORIZADA'] });
+    return c;
+  };
+  it('F3: el adicional opcional con base 0 no se da (como sin el dato)', () => {
+    expect(del('1205', { bases: { ampliacion: 0 } }).conceptos).toHaveLength(1);
+    expect(del('1205', { bases: { ampliacion: 50000 } }).conceptos).toHaveLength(2);
+  });
+  it('F4: el especial incluye una autorizada y dos simples; las demás se cobran por el 4.1 y el 4.2', () => {
+    const c = structuredClone(CAT);
+    const vpo = c.especiales.find((e) => e.id === 'VPO_90M2_PRUEBA')!;
+    vpo.copiasIncluidas = { autorizadas: 1, simples: 2 };
+    c.actos.push({ id: 'VPO_PRUEBA', actos: ['0599'], conceptos: [{ apartado: '2', concepto: 'Compraventa VPO', base: 'precio' }], especial: 'VPO_90M2_PRUEBA', fundamento: 'prueba' });
+    expect(validarCatalogo(c)).toEqual([]);
+    const hechos: Hechos = { bases: { precio: 90000 }, copias: [{ tipo: 'autorizada', folios: 3 }, { tipo: 'simple', folios: 3, veces: 3 }] };
+    const e = conceptosDelActo(c, { codigo: '0599', hechos, fecha: F });
+    const m = calcularMinuta(c, { fecha: F, conceptos: e.conceptos, especiales: e.especiales });
+    const fuera = m.lineas.filter((l) => l.concepto.includes('no incluida'));
+    expect(fuera).toHaveLength(1);
+    expect(fuera[0].apartado).toBe('4.2');
+    expect(fuera[0].importe).toBeGreaterThan(0);
+    const sinFuera = conceptosDelActo(c, { codigo: '0599', hechos: { ...hechos, copias: [{ tipo: 'autorizada', folios: 3 }, { tipo: 'simple', folios: 3, veces: 2 }] }, fecha: F });
+    const m2 = calcularMinuta(c, { fecha: F, conceptos: sinFuera.conceptos, especiales: sinFuera.especiales });
+    expect(m2.bloques.arancel).toBe(60.05);
+    expect(m.bloques.arancel).toBeGreaterThan(60.05);
+    // Sin copiasIncluidas, el «por todos los conceptos» lo absorbe todo, como antes.
+    const antes = del('0901', { bases: { capital: 3000 }, copias: [{ tipo: 'simple', folios: 3, veces: 5 }] });
+    expect(calcularMinuta(CAT, { fecha: F, conceptos: antes.conceptos, especiales: antes.especiales }).bloques.arancel).toBe(150);
+    const mala = structuredClone(c);
+    mala.especiales.push({ id: 'MAL', nombre: 'm', importeFijo: 1, copiasIncluidas: { simples: 2 }, fundamento: 'x' });
+    expect(validarCatalogo(mala)).toEqual(['especial MAL: copias incluidas sin absorber el número 4']);
+  });
+  it('F5: acta sin derechos y especial de error de la notaría no llevan los suplidos de todo documento', () => {
+    const c = conPapel();
+    c.actos.find((f) => f.id === 'SIN_DERECHOS')!.sinSuplidos = true;
+    c.especiales.push({ id: 'ERROR_NOTARIA', nombre: 'Subsanación por error de la notaría', importeFijo: 0, absorbe: ['*'], sinSuplidos: true, fundamento: 'error propio' });
+    c.actos.push({ id: 'SUBSANACION', actos: ['0799'], conceptos: [{ apartado: '1.1.f', concepto: 'Subsanación' }], especial: 'ERROR_NOTARIA', fundamento: 'prueba' });
+    expect(validarCatalogo(c)).toEqual([]);
+    const costes = costesDelDocumento(c, { foliosMatriz: 6 }, F);
+    expect(costes).toEqual([{ codigo: 'PAPEL', unidades: 6 }]);
+    for (const codigo of ['1650', '0799']) {
+      const e = conceptosDelActo(c, { codigo, hechos: { foliosMatriz: 6 }, fecha: F });
+      const m = calcularMinuta(c, { fecha: F, conceptos: e.conceptos, especiales: e.especiales, costes });
+      expect(m.bloques.suplidos).toBe(0);
+      expect(m.costes[0]).toMatchObject({ codigo: 'PAPEL', importe: 0, noCobrar: true });
+    }
+    // Un acto con derechos sí los lleva.
+    const e = conceptosDelActo(c, { codigo: '1401', hechos: { foliosMatriz: 6 }, fecha: F });
+    expect(calcularMinuta(c, { fecha: F, conceptos: e.conceptos, costes }).bloques.suplidos).toBe(0.9);
+  });
+  it('F6: el acuse unido suma su folio al número 7 y al papel timbrado', () => {
+    const c = conPapel();
+    c.hechos!.push({ nombre: 'acuseUnido', tipo: 'SI_NO', descripcion: 'Se une el acuse de recibo' });
+    c.actos.push({
+      id: 'REMISION', actos: ['1629'], conceptos: [{ apartado: '1.1.c', concepto: 'Acta de remisión' }],
+      reglas: [{ si: { hecho: 'acuseUnido', igual: true }, efecto: { foliosAnadidos: 1 }, descripcion: 'Acuse unido', fundamento: 'prueba' }],
+      fundamento: 'prueba',
+    });
+    expect(validarCatalogo(c)).toEqual([]);
+    const costes = costesDelDocumento(c, { foliosMatriz: 4 }, F);
+    const sin = conceptosDelActo(c, { codigo: '1629', hechos: { foliosMatriz: 4, valores: { acuseUnido: false } }, fecha: F });
+    expect(sin.conceptos.find((x) => x.apartado === '7')!.unidades).toBe(0);
+    const con = conceptosDelActo(c, { codigo: '1629', hechos: { foliosMatriz: 4, valores: { acuseUnido: true } }, fecha: F });
+    expect(con.foliosAnadidos).toBe(1);
+    expect(con.conceptos.find((x) => x.apartado === '7')!.unidades).toBe(2);
+    expect(calcularMinuta(c, { fecha: F, conceptos: sin.conceptos, costes }).bloques.suplidos).toBe(0.6);
+    expect(calcularMinuta(c, { fecha: F, conceptos: con.conceptos, costes }).bloques.suplidos).toBe(0.75);
+    const mala = structuredClone(c);
+    mala.actos.find((f) => f.id === 'REMISION')!.reglas![0].efecto = { foliosAnadidos: 0.5 };
+    expect(validarCatalogo(mala)).toEqual(['acto REMISION · regla 1: folios añadidos no válidos (un entero mayor que 0)']);
+  });
+});

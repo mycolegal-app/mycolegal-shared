@@ -102,6 +102,8 @@ export interface ExpansionActo {
   conceptos: ConceptoMinuta[];
   especiales: EspecialAplicado[];
   conmutadores: { id: string; opcion: string; porDefecto: boolean }[];
+  /** Folios que las reglas aplicadas añaden a la matriz (acuse unido…); ya van en el número 7 y los suma `calcularMinuta` a los suplidos por folio. */
+  foliosAnadidos: number;
   avisos: string[];
 }
 
@@ -171,7 +173,8 @@ function conceptoDeFila(
     }
   }
   if (cf.opcional) {
-    const faltaBase = !!cf.base && h.bases?.[cf.base] == null;
+    // Base 0 es «no hay»: un aumento de responsabilidad de 0 € no es una ampliación que cobrar por el mínimo.
+    const faltaBase = !!cf.base && (h.bases?.[cf.base] == null || h.bases[cf.base] === 0);
     const faltaVeces = typeof cf.veces === 'string' && h.cantidades?.[cf.veces] == null;
     const faltaLista = !!cf.porCada && !Array.isArray(valorDe(h, cf.porCada));
     if (faltaBase || faltaVeces || faltaLista) return [];
@@ -230,7 +233,7 @@ export function conceptosDelActo(
   const conmutadores: ExpansionActo['conmutadores'] = [];
   const fila = filaDelActo(cat, args.codigo);
   if (!fila) {
-    return { fila: null, faltan: [], reglas: [], conceptos: [], especiales: [], conmutadores, avisos: [`El acto ${args.codigo} no tiene criterio de minutación en el catálogo.`] };
+    return { fila: null, faltan: [], reglas: [], conceptos: [], especiales: [], conmutadores, foliosAnadidos: 0, avisos: [`El acto ${args.codigo} no tiene criterio de minutación en el catálogo.`] };
   }
   if ((fila.regimen ?? 'NOTARIOS') === 'POLIZAS' && h.poliza) {
     // La base de una póliza es su importe, se llame como se llame el hecho en la fila («importe», «importePoliza»…).
@@ -264,6 +267,7 @@ export function conceptosDelActo(
   const reglasEvaluadas: ReglaEvaluada[] = [];
   const faltanTodos = new Set<string>();
   let folios = fila.folios ?? null;
+  let foliosAnadidos = 0;
 
   // Reglas condicionales de la fila (hechos del caso): pueden cambiar los conceptos o el especial. Van antes que los
   // conmutadores, para que una opción de la notaría (LCCI sin el 25 %…) prevalezca sobre la regla general.
@@ -288,6 +292,7 @@ export function conceptosDelActo(
     if (r.efecto.conceptos?.length) principales = r.efecto.conceptos;
     if (r.efecto.especial) especial = r.efecto.especial;
     if (r.efecto.folios !== undefined) folios = r.efecto.folios ?? {};
+    if (r.efecto.foliosAnadidos) foliosAnadidos += r.efecto.foliosAnadidos;
     aplicables.push({ r, desc: r.descripcion });
   }
 
@@ -296,7 +301,7 @@ export function conceptosDelActo(
     for (let c of conceptoDeFila(cf, fila, h, grupo, avisos, defs, faltanTodos)) {
       for (const { r, desc } of aplicables) {
         if (r.conceptos && !r.conceptos.includes(ix)) continue;
-        const { conceptos: _c, especial: _e, folios: _f, ...resto } = r.efecto;
+        const { conceptos: _c, especial: _e, folios: _f, foliosAnadidos: _a, ...resto } = r.efecto;
         if (Object.keys(resto).length) c = aplicarEfecto(c, resto, null, desc);
         else c = { ...c, reglas: [...(c.reglas ?? []), desc] };
       }
@@ -316,7 +321,7 @@ export function conceptosDelActo(
     for (let c of conceptoDeFila(cf, fila, h, grupo, avisos, defs, faltanTodos)) {
       for (const { r, desc } of aplicables) {
         if (!r.adicionales?.includes(ix)) continue;
-        const { conceptos: _c, especial: _e, folios: _f, ...resto } = r.efecto;
+        const { conceptos: _c, especial: _e, folios: _f, foliosAnadidos: _a, ...resto } = r.efecto;
         c = aplicarEfecto(c, resto, null, desc);
       }
       conceptos.push(c);
@@ -335,19 +340,40 @@ export function conceptosDelActo(
   // 7 · folios de matriz: caras escritas desde el folio siguiente a la franquicia.
   if (h.foliosMatriz != null) {
     const franquicia = folios?.matrizGratisHasta === undefined ? 4 : folios.matrizGratisHasta;
+    // Los folios que el acto añade (acuse unido) cuentan como de la matriz; la línea los lleva para los suplidos por folio.
+    const anadidos = foliosAnadidos ? { foliosAnadidos } : {};
+    const total = h.foliosMatriz + foliosAnadidos;
     if (franquicia === null) {
-      conceptos.push({ ...comun, apartado: '7', concepto: 'Folios de matriz', unidades: 0, noCobrar: true, fundamento: fila.fundamento });
+      conceptos.push({ ...comun, apartado: '7', concepto: 'Folios de matriz', unidades: 0, noCobrar: true, fundamento: fila.fundamento, ...anadidos });
     } else {
-      const caras = Math.max(0, (Math.ceil(h.foliosMatriz) - franquicia) * 2 - (h.carasEnBlanco ?? 0));
-      conceptos.push({ ...comun, apartado: '7', concepto: `Folios de matriz (desde el ${franquicia + 1}.º, por cara escrita)`, unidades: caras });
+      const caras = Math.max(0, (Math.ceil(total) - franquicia) * 2 - (h.carasEnBlanco ?? 0));
+      const mas = foliosAnadidos ? ` (con ${foliosAnadidos} folio${foliosAnadidos > 1 ? 's' : ''} añadido${foliosAnadidos > 1 ? 's' : ''} por el acto)` : '';
+      conceptos.push({ ...comun, apartado: '7', concepto: `Folios de matriz (desde el ${franquicia + 1}.º, por cara escrita)${mas}`, unidades: caras, ...anadidos });
     }
+  } else if (foliosAnadidos) {
+    avisos.push(`${fila.id}: el acto añade ${foliosAnadidos} folio(s) a la matriz, pero faltan los folios de la matriz; no se han sumado.`);
   }
   if (h.carasElectronicas) {
     conceptos.push({ ...comun, apartado: '7', concepto: 'Caras del protocolo electrónico', unidades: h.carasElectronicas, variante: 'electronico' });
   }
 
-  // 4 · copias.
+  // 4 · copias. Si el especial dice qué copias incluye, las que pasen de ahí se cobran aparte (`cobraAparte`).
   let absorbidas = folios?.copiasAbsorbidas ?? 0;
+  const defEspecial = especial ? cat.especiales.find((e) => e.id === especial) : undefined;
+  const incluidas = defEspecial?.copiasIncluidas ?? null;
+  const quedan = { autorizada: incluidas?.autorizadas ?? 0, simple: incluidas?.simples ?? 0 };
+  const deCopia = (cp: Copia): ConceptoMinuta[] => {
+    const lineas = (x: Copia) => conceptosDeCopia(cat, x, args.fecha, { ...comun }, folios?.copiaCobraHasta ?? null, avisos);
+    if (!incluidas) return lineas(cp);
+    const n = cp.veces ?? 1;
+    const k = Math.min(n, quedan[cp.tipo]);
+    quedan[cp.tipo] -= k;
+    const fuera = n - k;
+    return [
+      ...(k ? lineas({ ...cp, veces: k }) : []),
+      ...(fuera ? lineas({ ...cp, veces: fuera }).map((c) => ({ ...c, concepto: `${c.concepto} (no incluida en «${defEspecial!.nombre}»)`, cobraAparte: true })) : []),
+    ];
+  };
   for (const cp of h.copias ?? []) {
     let resto = cp;
     if (cp.tipo === 'autorizada' && absorbidas > 0) {
@@ -366,7 +392,7 @@ export function conceptosDelActo(
       if (n === k) continue;
       resto = { ...cp, veces: n - k };
     }
-    conceptos.push(...conceptosDeCopia(cat, resto, args.fecha, { ...comun }, folios?.copiaCobraHasta ?? null, avisos));
+    conceptos.push(...deCopia(resto));
   }
 
   // 5.2 · legitimación de firmas; 6.2 · diligencias; 6.3 · salidas.
@@ -395,7 +421,7 @@ export function conceptosDelActo(
   const especiales: EspecialAplicado[] = especial ? [{ id: especial, grupo, hechos: { ...(h.valores ?? {}), ...(h.hechosEspecial ?? {}) } }] : [];
   for (const c of conceptos) if (c.regimen === regimen && !c.noCobrar && !hay(c.escala ?? c.apartado))
     avisos.push(`${c.concepto}: el apartado ${c.escala ?? c.apartado} no está en el catálogo.`);
-  return { fila, faltan: [...faltanTodos], reglas: reglasEvaluadas, conceptos, especiales, conmutadores, avisos };
+  return { fila, faltan: [...faltanTodos], reglas: reglasEvaluadas, conceptos, especiales, conmutadores, foliosAnadidos, avisos };
 }
 
 /** Las líneas de una copia (4.1/4.2, con los dobles y la custodia del 4.3, o sin derechos por el 4.4). */
