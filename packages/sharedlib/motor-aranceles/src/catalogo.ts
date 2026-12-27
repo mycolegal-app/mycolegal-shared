@@ -186,6 +186,12 @@ export interface FoliosFila {
   copiaCobraHasta?: number | null;
   /** Copias autorizadas que el acto ya incluye y no devengan el número 4 (Ley 8/2012 en 1216 y 1217: una; Nº 131). */
   copiasAbsorbidas?: number | null;
+  /**
+   * Folios que no devengan el número 7 de los que el usuario imputa a la financiación que va en la misma matriz
+   * (`Hechos.foliosImputadosFinanciacion`: subrogación o novación con la compraventa; Ley 8/2012, «los 50 primeros»).
+   * Por defecto 50. `null` = ninguno devenga.
+   */
+  financiacionGratisHasta?: number | null;
 }
 
 /** El criterio de un acto (o familia de actos): `arancel_actos.md`. */
@@ -211,6 +217,11 @@ export interface FilaActo {
    * transparencia preceptiva (1650, sin derechos). Si todas las filas de la minuta lo dicen, `calcularMinuta` los deja a 0.
    */
   sinSuplidos?: boolean | null;
+  /**
+   * Acto de financiación que puede ir en la matriz de una compraventa (subrogación, novación): si va en el mismo
+   * documento y no se dicen los folios imputados (`Hechos.foliosImputadosFinanciacion`), `calcularMinuta` avisa.
+   */
+  financiacion?: boolean | null;
   notas?: string | null;
   /** La nota sólo explica: no contiene reglas de cálculo (para la comprobación de notas del build). */
   notasExplicativas?: boolean | null;
@@ -241,6 +252,13 @@ export interface Especial {
    * «*» (VPO primera transmisión: «la copia autorizada y dos copias simples»). Sin él, `absorbe` manda sobre todas.
    */
   copiasIncluidas?: { autorizadas?: number | null; simples?: number | null } | null;
+  /**
+   * Las copias autorizadas en PAPEL se cobran aparte por el 4.1 aunque `absorbe` diga «*»; las electrónicas (con CSV)
+   * siguen absorbidas (CIRCE: la copia electrónica es parte del procedimiento telemático, la de papel que piden los
+   * fundadores no; respuesta de Javier al Manual, 27-dic-2026). Una regla de la fila lo puede cambiar
+   * (`Efecto.copiasPapelAparte`, p. ej. condicionada a un conmutador).
+   */
+  copiasPapelAparte?: boolean | null;
   /** Con este especial el documento no lleva los suplidos de todo documento (subsanación por error de la notaría). */
   sinSuplidos?: boolean | null;
   /** Quién paga (ACREEDOR en las cancelaciones y moratorias). Informativo. */
@@ -320,6 +338,8 @@ export interface Efecto {
    * todo documento aunque la fila 1650 diga que no). Sólo en reglas; la última regla aplicada que lo diga manda.
    */
   sinSuplidos?: boolean;
+  /** Cambia `copiasPapelAparte` del especial para el caso (conmutador CIRCE_COPIA). Sólo en reglas; la última manda. */
+  copiasPapelAparte?: boolean;
   /**
    * Documento redactado que no llega a autorizarse por desistimiento (Arancel, Anexo II, norma general 7.ª): se cobra
    * `pct` de las líneas de esos apartados (prefijos: «1» = todo el número 1) y de los especiales de importe fijo; el
@@ -438,7 +458,7 @@ export function filaDelActo(cat: CatalogoArancel, codigo: string): FilaActo | nu
 // ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 // Validación: la misma idea que `build_catalogs.py` (un error de escritura aborta, no llega a una minuta).
 
-const EFECTOS = ['apartado', 'reduccionPct', 'basePct', 'noCobrar', 'especial', 'conceptos', 'escala', 'sinRebaja', 'reduccionAdicionalPct', 'folios', 'foliosAnadidos', 'sinSuplidos', 'desistimiento'];
+const EFECTOS = ['apartado', 'reduccionPct', 'basePct', 'noCobrar', 'especial', 'conceptos', 'escala', 'sinRebaja', 'reduccionAdicionalPct', 'folios', 'foliosAnadidos', 'sinSuplidos', 'copiasPapelAparte', 'desistimiento'];
 const TIPOS_HECHO: TipoHecho[] = ['IMPORTE', 'NUMERO', 'SI_NO', 'OPCION', 'LISTA_IMPORTES'];
 
 function validarCondicion(
@@ -661,6 +681,7 @@ export function validarCatalogo(cat: CatalogoArancel): string[] {
       if (r.efecto?.reduccionAdicionalPct != null && !pctValido(r.efecto.reduccionAdicionalPct)) errores.push(`${donde}: reducción adicional no válida`);
       if (r.efecto?.foliosAnadidos != null && !(positivo(r.efecto.foliosAnadidos) && Number.isInteger(r.efecto.foliosAnadidos))) errores.push(`${donde}: folios añadidos no válidos (un entero mayor que 0)`);
       if (r.efecto?.sinSuplidos != null && typeof r.efecto.sinSuplidos !== 'boolean') errores.push(`${donde}: sinSuplidos tiene que ser sí o no`);
+      if (r.efecto?.copiasPapelAparte != null && typeof r.efecto.copiasPapelAparte !== 'boolean') errores.push(`${donde}: copiasPapelAparte tiene que ser sí o no`);
       if (r.efecto?.desistimiento != null) errores.push(`${donde}: el desistimiento sólo va en un conmutador de ámbito documento`);
       for (const ix of r.conceptos ?? []) if (!f.conceptos?.[ix]) errores.push(`${donde}: concepto ${ix} no existe`);
       for (const ix of r.adicionales ?? []) if (!f.adicionales?.[ix]) errores.push(`${donde}: adicional ${ix} no existe`);
@@ -684,6 +705,10 @@ export function validarCatalogo(cat: CatalogoArancel): string[] {
       if ((autorizadas != null && !(noNegativo(autorizadas) && Number.isInteger(autorizadas))) || (simples != null && !(noNegativo(simples) && Number.isInteger(simples))))
         errores.push(`especial ${e.id}: copias incluidas no válidas (enteros desde 0)`);
       if (!(e.absorbe ?? []).some((p) => p === '*' || p === '4' || p.startsWith('4.'))) errores.push(`especial ${e.id}: copias incluidas sin absorber el número 4`);
+    }
+    if (e.copiasPapelAparte != null) {
+      if (typeof e.copiasPapelAparte !== 'boolean') errores.push(`especial ${e.id}: copiasPapelAparte tiene que ser sí o no`);
+      else if (e.copiasPapelAparte && !(e.absorbe ?? []).some((p) => p === '*' || p === '4' || p.startsWith('4.'))) errores.push(`especial ${e.id}: copias en papel aparte sin absorber el número 4`);
     }
     if (e.minimo != null && e.maximo != null && e.minimo > e.maximo) errores.push(`especial ${e.id}: mínimo mayor que el máximo`);
     if (e.minimoTotal != null && e.maximoTotal != null && e.minimoTotal > e.maximoTotal) errores.push(`especial ${e.id}: mínimo total mayor que el máximo total`);

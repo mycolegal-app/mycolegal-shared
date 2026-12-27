@@ -47,6 +47,8 @@ export interface ConceptoMinuta {
   cobraAparte?: boolean | null;
   /** Línea del número 7: folios que el acto añade a la matriz (acuse unido); `calcularMinuta` los suma a los suplidos por folio. */
   foliosAnadidos?: number | null;
+  /** Línea del número 7 con los folios imputados a la financiación de la misma matriz (`Hechos.foliosImputadosFinanciacion`). */
+  imputadoFinanciacion?: boolean | null;
   /** Sin la rebaja de la versión aunque el apartado la lleve (conmutador de la notaría). */
   sinRebaja?: boolean | null;
   /** Origen, para la traza. */
@@ -569,9 +571,27 @@ function costesDeLaMinuta(cat: CatalogoArancel, encargo: EncargoMinuta, avisos: 
   return salida;
 }
 
+/**
+ * Compraventa con subrogación o novación en la MISMA matriz sin decir qué folios son de la financiación: el número 7 se
+ * cobra como hasta ahora (todos los folios desde el 5.º) y se avisa con la doctrina (Javier, 27-dic-2026).
+ */
+export function avisosFoliosFinanciacion(cat: CatalogoArancel, conceptos: ConceptoMinuta[]): string[] {
+  const esFinanciacion = (c: ConceptoMinuta) => !!c.fila && !!cat.actos.find((f) => f.id === c.fila)?.financiacion;
+  const grupos = new Map<string | undefined, ConceptoMinuta[]>();
+  for (const c of conceptos) grupos.set(c.grupo, [...(grupos.get(c.grupo) ?? []), c]);
+  const salida: string[] = [];
+  for (const cs of grupos.values()) {
+    if (!cs.some(esFinanciacion) || cs.some((c) => c.imputadoFinanciacion)) continue;
+    const folios = cs.some((c) => c.apartado === '7' && c.variante !== 'electronico' && !c.noCobrar && (c.unidades ?? 0) > 0 && !esFinanciacion(c));
+    if (folios) salida.push('Folios de matriz: la escritura lleva subrogación o novación del préstamo y no se ha dicho cuántos folios son suyos. Esos folios no devengan el número 7 hasta el 50.º (Ley 8/2012) y la compraventa sólo cobra los suyos desde el 5.º; no se pueden sumar todos y cobrar desde el 5.º. Indique los folios imputados a la financiación; mientras, se cobran todos desde el 5.º.');
+  }
+  return salida;
+}
+
 /** Calcula la minuta. No lanza: lo que no puede calcular lo dice en `avisos` y deja `completa: false`. */
 export function calcularMinuta(cat: CatalogoArancel, encargo: EncargoMinuta): Minuta {
   const avisos: string[] = [];
+  avisos.push(...avisosFoliosFinanciacion(cat, encargo.conceptos));
   let internas = encargo.conceptos.map((c) => calcularConcepto(cat, encargo.fecha, c, avisos));
   internas = aplicarEspeciales(cat, encargo, internas, avisos);
   if (encargo.desistimiento) aplicarDesistimiento(encargo.desistimiento, internas, avisos);

@@ -1,5 +1,18 @@
 # mycolegal-sharedlib — Changelog
 
+## 0.12.87 — motor de aranceles: copia en papel aparte en CIRCE y folios imputados a la financiación (2026-12-27)
+
+- `Especial.copiasPapelAparte`: con un especial «por todos los conceptos» (SL telemática), las copias autorizadas en
+  papel se cobran por el 4.1 con `cobraAparte`; las electrónicas (CSV) siguen absorbidas. Efecto de regla
+  `copiasPapelAparte` para que la notaría lo cambie con un conmutador (regla con condición `conmutador`). Exige que el
+  especial absorba el número 4 (validación). Respuesta de Javier al Manual (27-dic).
+- `Hechos.foliosImputadosFinanciacion`: de los folios de la matriz, los de la subrogación o novación. El número 7 del
+  acto se cuenta sobre el resto (desde su 5.º) y los imputados van en otra línea del 7 con su franquicia
+  (`FoliosFila.financiacionGratisHasta`, 50 por defecto: Ley 8/2012). Los suplidos por folio siguen contando todos.
+- `FilaActo.financiacion`: si el documento (`grupo`) lleva un acto así y no se imputan folios, `calcularMinuta` avisa
+  con la doctrina y cobra como antes (`avisosFoliosFinanciacion`).
+- Sin catálogos que lo usen, las minutas no cambian: 750 minutas del catálogo 1.3.67 iguales a 0.12.86. Tests 86/86.
+
 ## 0.12.86 — motor de aranceles: una regla puede quitar o devolver los suplidos de todo documento (2026-12-27)
 
 - Efecto de regla `sinSuplidos: true|false`: manda sobre `FilaActo.sinSuplidos` para el caso (acta de transparencia

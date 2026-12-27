@@ -51,6 +51,13 @@ export interface Hechos {
   /** Folios de la matriz y caras en blanco a partir de la franquicia (nº 7). */
   foliosMatriz?: number | null;
   carasEnBlanco?: number | null;
+  /**
+   * De los `foliosMatriz`, los que el usuario imputa a la financiación que va en la misma matriz (subrogación o novación
+   * con la compraventa). Tienen su propia franquicia (Ley 8/2012: los 50 primeros, `FoliosFila.financiacionGratisHasta`)
+   * y el número 7 del acto se cuenta sólo sobre el resto, desde su 5.º folio. Sumarlos todos y cobrar desde el 5.º no
+   * vale (respuesta de Javier al Manual, 27-dic-2026). Sólo en el acto que lleva los `foliosMatriz`.
+   */
+  foliosImputadosFinanciacion?: number | null;
   /** Caras del protocolo electrónico (las decide el conmutador del folio electrónico). */
   carasElectronicas?: number | null;
   copias?: Copia[];
@@ -269,6 +276,7 @@ export function conceptosDelActo(
   let folios = fila.folios ?? null;
   let foliosAnadidos = 0;
   let sinSuplidos = !!fila.sinSuplidos;
+  let papelAparte: boolean | null = null;
 
   // Reglas condicionales de la fila (hechos del caso): pueden cambiar los conceptos o el especial. Van antes que los
   // conmutadores, para que una opción de la notaría (LCCI sin el 25 %…) prevalezca sobre la regla general.
@@ -295,6 +303,7 @@ export function conceptosDelActo(
     if (r.efecto.folios !== undefined) folios = r.efecto.folios ?? {};
     if (r.efecto.foliosAnadidos) foliosAnadidos += r.efecto.foliosAnadidos;
     if (r.efecto.sinSuplidos != null) sinSuplidos = r.efecto.sinSuplidos;
+    if (r.efecto.copiasPapelAparte != null) papelAparte = r.efecto.copiasPapelAparte;
     aplicables.push({ r, desc: r.descripcion });
   }
 
@@ -303,7 +312,7 @@ export function conceptosDelActo(
     for (let c of conceptoDeFila(cf, fila, h, grupo, avisos, defs, faltanTodos)) {
       for (const { r, desc } of aplicables) {
         if (r.conceptos && !r.conceptos.includes(ix)) continue;
-        const { conceptos: _c, especial: _e, folios: _f, foliosAnadidos: _a, sinSuplidos: _s, ...resto } = r.efecto;
+        const { conceptos: _c, especial: _e, folios: _f, foliosAnadidos: _a, sinSuplidos: _s, copiasPapelAparte: _p, ...resto } = r.efecto;
         if (Object.keys(resto).length) c = aplicarEfecto(c, resto, null, desc);
         else c = { ...c, reglas: [...(c.reglas ?? []), desc] };
       }
@@ -323,7 +332,7 @@ export function conceptosDelActo(
     for (let c of conceptoDeFila(cf, fila, h, grupo, avisos, defs, faltanTodos)) {
       for (const { r, desc } of aplicables) {
         if (!r.adicionales?.includes(ix)) continue;
-        const { conceptos: _c, especial: _e, folios: _f, foliosAnadidos: _a, sinSuplidos: _s, ...resto } = r.efecto;
+        const { conceptos: _c, especial: _e, folios: _f, foliosAnadidos: _a, sinSuplidos: _s, copiasPapelAparte: _p, ...resto } = r.efecto;
         c = aplicarEfecto(c, resto, null, desc);
       }
       conceptos.push(c);
@@ -344,7 +353,25 @@ export function conceptosDelActo(
     const franquicia = folios?.matrizGratisHasta === undefined ? 4 : folios.matrizGratisHasta;
     // Los folios que el acto añade (acuse unido) cuentan como de la matriz; la línea los lleva para los suplidos por folio.
     const anadidos = foliosAnadidos ? { foliosAnadidos } : {};
-    const total = h.foliosMatriz + foliosAnadidos;
+    let total = h.foliosMatriz + foliosAnadidos;
+    // Folios imputados a la financiación de la misma matriz: su propia línea del 7, con su franquicia (Ley 8/2012).
+    const imputados = Math.max(0, h.foliosImputadosFinanciacion ?? 0);
+    if (imputados > 0) {
+      const deFinanciacion = Math.min(imputados, total);
+      if (imputados > total) avisos.push(`${fila.id}: los folios imputados a la financiación (${imputados}) pasan de los de la matriz (${total}); se imputan ${total}.`);
+      total -= deFinanciacion;
+      const gratis = folios?.financiacionGratisHasta === undefined ? 50 : folios.financiacionGratisHasta;
+      const carasF = gratis === null ? Math.ceil(deFinanciacion) * 2 : Math.max(0, (Math.ceil(deFinanciacion) - gratis) * 2);
+      conceptos.push({
+        ...comun,
+        apartado: '7',
+        concepto: `Folios de matriz imputados a la financiación (${deFinanciacion}${gratis ? `; sin derechos hasta el ${gratis}.º` : ''})`,
+        unidades: carasF,
+        imputadoFinanciacion: true,
+        ...(carasF ? {} : { noCobrar: true }),
+        fundamento: 'Ley 8/2012: los folios de la subrogación o novación no devengan el número 7 hasta el 50.º; la compraventa sólo por los suyos, desde el 5.º',
+      });
+    }
     if (franquicia === null) {
       conceptos.push({ ...comun, apartado: '7', concepto: 'Folios de matriz', unidades: 0, noCobrar: true, fundamento: fila.fundamento, ...anadidos });
     } else {
@@ -364,8 +391,12 @@ export function conceptosDelActo(
   const defEspecial = especial ? cat.especiales.find((e) => e.id === especial) : undefined;
   const incluidas = defEspecial?.copiasIncluidas ?? null;
   const quedan = { autorizada: incluidas?.autorizadas ?? 0, simple: incluidas?.simples ?? 0 };
+  const papel = papelAparte ?? !!defEspecial?.copiasPapelAparte;
   const deCopia = (cp: Copia): ConceptoMinuta[] => {
     const lineas = (x: Copia) => conceptosDeCopia(cat, x, args.fecha, { ...comun }, folios?.copiaCobraHasta ?? null, avisos);
+    // Copia autorizada en papel con un especial que la deja aparte (CIRCE): se cobra por el 4.1; la electrónica, absorbida.
+    if (defEspecial && papel && cp.tipo === 'autorizada' && !cp.electronica)
+      return lineas(cp).map((c) => ({ ...c, concepto: `${c.concepto} (en papel: aparte de «${defEspecial.nombre}»)`, cobraAparte: true }));
     if (!incluidas) return lineas(cp);
     const n = cp.veces ?? 1;
     const k = Math.min(n, quedan[cp.tipo]);

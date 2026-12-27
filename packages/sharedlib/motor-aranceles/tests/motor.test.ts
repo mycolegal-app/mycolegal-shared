@@ -828,3 +828,79 @@ describe('sinSuplidos por regla (Catálogo, 27-dic: acta de transparencia volunt
     expect(validarCatalogo(mala).some((e) => e.includes('sinSuplidos sólo va en las reglas'))).toBe(true);
   });
 });
+
+describe('respuesta de Javier al Manual (27-dic-2026)', () => {
+  const circe = (papelAparte: boolean | null) => {
+    const c = structuredClone(CAT);
+    const sl = c.especiales.find((e) => e.id === 'SL_TELEMATICA')!;
+    if (papelAparte != null) sl.copiasPapelAparte = papelAparte;
+    c.conmutadores.push({
+      id: 'CIRCE_COPIA_PRUEBA', pregunta: '¿Cobrar aparte la copia en papel?', ambito: { actos: ['0901'] },
+      opciones: [
+        { codigo: 'COBRAR_PAPEL', etiqueta: 'Se cobra aparte', efecto: {} },
+        { codigo: 'ABSORCION', etiqueta: 'Absorbida', efecto: {} },
+      ],
+      porDefecto: 'COBRAR_PAPEL',
+    });
+    const fila = c.actos.find((f) => f.id === 'SL_TELEMATICA')!;
+    fila.conmutadores = ['CIRCE_COPIA_PRUEBA'];
+    fila.reglas = [{ si: { conmutador: 'CIRCE_COPIA_PRUEBA', igual: 'ABSORCION' }, efecto: { copiasPapelAparte: false }, descripcion: 'La notaría absorbe la copia en papel', fundamento: 'RSN 5-2-2013' }];
+    return c;
+  };
+  const copias: Hechos = { bases: { capital: 3000 }, copias: [{ tipo: 'autorizada', folios: 6 }, { tipo: 'autorizada', folios: 6, electronica: true }] };
+  const calc = (c: ReturnType<typeof circe>, politica?: Politica) => {
+    const e = conceptosDelActo(c, { codigo: '0901', hechos: copias, fecha: F }, politica);
+    return calcularMinuta(c, { fecha: F, conceptos: e.conceptos, especiales: e.especiales });
+  };
+  it('CIRCE: la copia en papel se cobra por el 4.1 aparte; la electrónica sigue absorbida', () => {
+    const c = circe(true);
+    expect(validarCatalogo(c)).toEqual([]);
+    const m = calc(c);
+    const papel = m.lineas.filter((l) => l.concepto.includes('en papel'));
+    expect(papel).toHaveLength(1);
+    expect(papel[0].apartado).toBe('4.1');
+    expect(papel[0].importe).toBeGreaterThan(0);
+    expect(m.bloques.arancel).toBeCloseTo(150 + papel[0].importe, 2);
+    // La electrónica no sale aparte.
+    expect(m.lineas.filter((l) => l.apartado === '4.1' && l.importe > 0)).toHaveLength(1);
+  });
+  it('CIRCE: la notaría puede absorberla con el conmutador (regla de la fila)', () => {
+    const c = circe(true);
+    expect(calc(c, { conmutadores: { CIRCE_COPIA_PRUEBA: 'ABSORCION' } }).bloques.arancel).toBe(150);
+  });
+  it('CIRCE: sin la marca, como antes (todo absorbido); la marca exige absorber el 4', () => {
+    expect(calc(circe(null)).bloques.arancel).toBe(150);
+    const mala = structuredClone(CAT);
+    mala.especiales.push({ id: 'MAL', nombre: 'm', importeFijo: 1, copiasPapelAparte: true, fundamento: 'x' });
+    expect(validarCatalogo(mala)).toEqual(['especial MAL: copias en papel aparte sin absorber el número 4']);
+  });
+
+  const cvSub = (h: Hechos) => {
+    const c = structuredClone(CAT);
+    c.actos.find((f) => f.id === 'NOVACION_L2_1994')!.financiacion = true;
+    expect(validarCatalogo(c)).toEqual([]);
+    const cv = conceptosDelActo(c, { codigo: '0501', hechos: { bases: { precio: 100000 }, ...h }, fecha: F, grupo: 'doc1' });
+    const nov = conceptosDelActo(c, { codigo: '1204', hechos: { bases: { capital: 100000 } }, fecha: F, grupo: 'doc1' });
+    return calcularMinuta(c, { fecha: F, conceptos: [...cv.conceptos, ...nov.conceptos] });
+  };
+  it('folios: la compraventa sólo cobra los suyos desde el 5.º; los imputados a la financiación, exentos hasta el 50.º', () => {
+    const m = cvSub({ foliosMatriz: 20, foliosImputadosFinanciacion: 12 });
+    const l7 = m.lineas.filter((l) => l.apartado === '7');
+    // 20 − 12 = 8 folios de la compraventa: (8 − 4) × 2 = 8 caras; los 12 de la financiación, 0.
+    expect(l7.map((l) => l.importe).sort((a, b) => a - b)).toEqual([0, 24.040488]);
+    expect(m.avisos.some((a) => a.includes('subrogación o novación'))).toBe(false);
+  });
+  it('folios: más de 50 imputados devengan desde el 51.º', () => {
+    const m = cvSub({ foliosMatriz: 60, foliosImputadosFinanciacion: 52 });
+    const fin = m.lineas.find((l) => l.apartado === '7' && l.concepto.includes('financiación'))!;
+    expect(fin.importe).toBe(12.020244); // (52 − 50) × 2 = 4 caras
+  });
+  it('folios: con financiación en la misma matriz y sin imputar, se cobra como antes y se avisa', () => {
+    const m = cvSub({ foliosMatriz: 20 });
+    expect(m.lineas.find((l) => l.apartado === '7')!.importe).toBe(96.161952); // (20 − 4) × 2 = 32 caras
+    expect(m.avisos.some((a) => a.includes('subrogación o novación'))).toBe(true);
+    // Sin financiación en el documento, ningún aviso.
+    const solo = del('0501', { bases: { precio: 100000 }, foliosMatriz: 20 });
+    expect(calcularMinuta(CAT, { fecha: F, conceptos: solo.conceptos }).avisos.some((a) => a.includes('subrogación'))).toBe(false);
+  });
+});
