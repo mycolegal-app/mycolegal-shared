@@ -6,7 +6,18 @@
 > `SYSTEM:CONTACT<[REPRESENTANTE_FISCAL_REGISTRAL]>` en el Drive `_PROD` (2-dic). Autocompletado del editor
 > (F3): lo cubre la F8 de `PLAN_TECNICO_PLANTILLAS_DOCFILLING_APPS.md`.
 
-> Estado: **Decisiones D1–D6 cerradas por Carles (24-nov-2026, §6). Revisado 3-dic-2026: F0 y F2 (motor) hechas, F3 (Redactor) hecha salvo el autocompletado del editor; F1 con la migración hecha y los datos de Micó sin comprobar; F4 (Notaría), F5 (biblioteca) y F6 (despliegue) pendientes** · Fecha: 23-nov-2026, revisado 24-nov-2026 · Repo dueño: `mycolegal-shared` (`packages/docfilling-core`)
+> **Estado (verificado contra el código local el 22-dic-2026):** F0, F2, F4 y F5 ✅; F1 y F3 ⏳; F6 ⏳.
+> - F4 está en PROD (12-dic) y F5 en `_PROD` (2-dic).
+> - La línea «Estado» de abajo, que daba F4 y F5 por pendientes, queda superada.
+> - Ninguna notaría tiene todavía códigos de contacto (F1.2), así que el párrafo de la biblioteca aún no resuelve
+>   nada en real.
+>
+> **Sesiones responsables:** Bugs & Fixes y Catálogo; Iván para los datos · **Siguiente acción:** F1.2, alta de las
+> gestorías con código en los Contactos de Micó.
+> **Leyenda:** ✅ hecho y verificado · 🟡 hecho en código, despliegue sin confirmar · ⏳ en curso · ⬜ pendiente ·
+> ⏸ aparcado · ❌ descartado. `[x]` = hecho; `(evidencia: …)` = dónde se comprobó.
+>
+> Estado anterior: **Decisiones D1–D6 cerradas por Carles (24-nov-2026, §6). Revisado 3-dic-2026: F0 y F2 (motor) hechas, F3 (Redactor) hecha salvo el autocompletado del editor; F1 con la migración hecha y los datos de Micó sin comprobar; F4 (Notaría), F5 (biblioteca) y F6 (despliegue) pendientes** · Fecha: 23-nov-2026, revisado 24-nov-2026 · Repo dueño: `mycolegal-shared` (`packages/docfilling-core`)
 >
 > **Repos afectados:**
 > - `mycolegal-shared`: `docfilling-core` (sintaxis, validador, motor).
@@ -20,6 +31,23 @@
 > - `PLAN_TECNICO_PLANTILLAS_DOCFILLING_APPS.md`: sube los campos `SYSTEM:` de la notaría a `sharedlib`. `CONTACT` es un espacio más dentro de `SYSTEM:`, así que lo que se haga aquí lo heredan Legifirma y Pólizas sin trabajo extra.
 >
 > Cuando llegue al 100 % → mover a `completed/`.
+
+## Fases y tareas
+
+El detalle de cada fase está en el §7.
+
+### F0 · Decisiones — ✅
+### F1 · Datos — ⏳
+- [x] F1.1 Migración de `codigoLocal` (platform `b11319b`).
+- [ ] F1.2 Alta en los Contactos de Micó de las gestorías con código (con Iván), y códigos para las cuatro de portal.
+### F2 · Motor (`docfilling-core`) — ✅
+### F3 · Redactor — ⏳
+- [x] F3.1 Leer los contactos, `SYSTEM:CONTACTS` y la puerta de «dar por buena».
+- [ ] F3.2 Autocompletado de códigos en el editor (lo cubre la F3 de `redactor/PLAN_TECNICO_REDACTOR.md`).
+### F4 · Notaría — ✅ (PROD 12-dic)
+### F5 · Biblioteca — ✅ (`_PROD` 2-dic)
+### F6 · Despliegue LOCAL → TEST → PROD — ⏳
+- [ ] F6.1 Probar en Redactor una cancelación del Sabadell con los contactos reales de Micó, cuando F1.2 esté hecha.
 
 ---
 
@@ -196,7 +224,7 @@ En la carga de la biblioteca, una auditoría nueva **«contactos»**:
 | **D5** | Hueco sin dato | `[NO DISPONIBLE]` / `[CONTACTO … NO ENCONTRADO]`; Redactor bloquea «dar por buena» y dice dónde se corrige. Nunca texto vacío |
 | **D6** | Quién edita | Notaría, en Contactos: tipo GESTORÍA/BANCO/ASESOR elegible (con `clientes:tipoExterno:write`) y «Código para plantillas», obligatorio y único cuando el tipo es gestoría. También vale para las fichas de las gestorías de portal |
 
-## 7. Fases
+## 7. Detalle de las fases
 
 > Las fases estaban en una tabla (Fase | Qué | Quién | Tamaño aprox.); el 3-dic-2026 se pasan a encabezados con el mismo texto.
 

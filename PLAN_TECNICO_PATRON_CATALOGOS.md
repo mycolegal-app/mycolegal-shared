@@ -10,6 +10,23 @@
 > Versión anterior (1-oct-2026): en la historia de git de este fichero (`git log -- PLAN_TECNICO_PATRON_CATALOGOS.md`).
 > Al terminar: marcar ✅ y `git mv` a `_archived/`.
 
+> **Estado (verificado contra el código local el 22-dic-2026): ⏸ APARCADO**, sin código. **Propuesta: moverlo a
+> `parked/`** (necesita OK de Carles).
+> **Repos:** consultor, platform, admin · **Sesión responsable:** ninguna mientras esté aparcado · **Siguiente
+> acción:** al retomarlo, F0 (medir los árboles en PROD).
+> **Leyenda:** ✅ hecho y verificado · 🟡 hecho en código, despliegue sin confirmar · ⏳ en curso · ⬜ pendiente ·
+> ⏸ aparcado · ❌ descartado. `[x]` = hecho; `(evidencia: …)` = dónde se comprobó.
+
+## Fases y tareas
+
+El detalle de cada fase está en el §4.
+
+### F0 · Medir y decidir — ⏸
+### F1 · Árboles globales resueltos en lectura — ⏸
+### F2 · Publicar árboles con revisión — ⏸
+### F3 · Carga de árboles entre entornos por clave — ⏸
+### F4 · Admin › «Publicaciones de clientes»: una sola bandeja — ⏸
+
 ---
 
 ## 1. Qué ha cambiado desde el 1-oct
@@ -64,7 +81,7 @@ alta deduplican **por título**, y cada árbol nuevo de Micó exige `publish` + 
 
 ---
 
-## 4. Fases
+## 4. Detalle de las fases
 
 ### F0 · Medir y decidir (1 j) ⏸
 

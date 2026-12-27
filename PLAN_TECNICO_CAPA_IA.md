@@ -15,6 +15,31 @@
 >
 > Cuando llegue al 100 % → marcar ✅ y `git mv` a `_archived/`.
 
+> **Estado (verificado contra el código local el 22-dic-2026): ⏸ APARCADO.** F0 ✅; F1–F10 ⏸.
+> - `packages/ai-core/src` solo tiene `contingencia.ts`, `modelo.ts`, `prompts.ts` e `ia-grabada.ts`: no hay
+>   `tipos.ts`, `cliente.ts` ni adaptadores.
+> - **Propuesta: moverlo a `parked/`** (necesita OK de Carles).
+>
+> **Sesión responsable:** ninguna mientras esté aparcado · **Siguiente acción:** al retomarlo, F1 (§10).
+> **Leyenda:** ✅ hecho y verificado · 🟡 hecho en código, despliegue sin confirmar · ⏳ en curso · ⬜ pendiente ·
+> ⏸ aparcado · ❌ descartado. `[x]` = hecho; `(evidencia: …)` = dónde se comprobó.
+
+## Fases y tareas
+
+El detalle de cada fase está en el §4.
+
+### F0 · Prueba del AI SDK y cierre del diseño — ✅
+### F1 · Núcleo de `ai-core` — ⏸
+### F2 · Adaptador `vertex-gemini` con paridad exacta — ⏸
+### F3 · Catálogo y registro de modelos — ⏸
+### F4 · Migración, tanda 1: Tramitación y Tributos — ⏸
+### F5 · Migración, tanda 2: Web y Platform — ⏸
+### F6 · Migración, tanda 3: Consultor — ⏸
+### F7 · Migración, tanda 4: Redactor (incluye `escritura-previa.ts`) — ⏸
+### F8 · Cierre y guardas — ⏸
+### F9 · Adaptador `openai-compatible` y Admin — ⏸ (de esta fase depende `platform/PLAN_TECNICO_LLM_LOCALES.md`)
+### F10 · Opcional — ⏸
+
 ---
 
 ## 1. Objetivo
@@ -321,7 +346,7 @@ El AI SDK (`ai`) ya tiene proveedores para Vertex, OpenAI-compatible, Anthropic 
 
 **Decisión (22-nov, Carles):** **`vertex-gemini` a mano**, con paridad byte a byte (principio 2 intacto), y **AI SDK para los demás adaptadores** (`openai-compatible`, `anthropic`, futuros), con versión exacta fijada. Motivos: todo el tráfico de producción es Gemini y no debe cambiar ninguna respuesta; la traducción Gemini ya existe en el código y solo se reúne; el SDK ahorra trabajo justo en los proveedores que no tenemos y su ritmo de versiones queda lejos del camino de los clientes. Es reversible: si más adelante los 9 sitios con esquema salen iguales con el SDK, Gemini puede pasar al SDK sin tocar apps.
 
-## 4. Fases
+## 4. Detalle de las fases
 
 Estimación total: **16–19 jornadas**.
 

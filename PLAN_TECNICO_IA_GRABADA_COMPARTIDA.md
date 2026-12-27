@@ -4,6 +4,45 @@
 > visto bueno de Rendimiento después de validar el diseño de Redactor en TEST (833ad49: 3 tandas, 0 fallidos, 0
 > «sin-contexto»; las llamadas a Gemini bajaron de 323 a 258 y luego a 55). LOCAL → TEST lo coordina Rendimiento; TEST
 > y PROD necesitan el OK de Carles en el chat de B&F.
+>
+> **Estado (verificado contra el código local el 22-dic-2026):** coincide con el plan.
+> - F1: `packages/ai-core/src/ia-grabada.ts`, con test.
+> - F2 y F6: hechos en consultor.
+> - F3: web no tiene IA grabada.
+> - F5: Redactor sigue con ai-core `^0.1.11` (`mycolegal-redactor/package.json:29`), anterior a la 0.1.12 que lleva
+>   `ia-grabada`.
+>
+> F3, F4 y F5 están ⏸.
+> **Repos:** shared, consultor, web, platform, redactor · **Sesiones responsables:** Bugs & Fixes; Redactor (F5) ·
+> **Siguiente acción:** decidir si se reactivan F3–F5. Relacionado: el almacén LOCAL desfasado de Redactor
+> (`PLAN_TECNICO_MODO_REFINAR.md`, F6.3).
+> **Leyenda:** ✅ hecho y verificado · 🟡 hecho en código, despliegue sin confirmar · ⏳ en curso · ⬜ pendiente ·
+> ⏸ aparcado · ❌ descartado. `[x]` = hecho; `(evidencia: …)` = dónde se comprobó.
+
+## Fases y tareas
+
+El detalle de cada fase está en el §3.
+
+### F1 · ai-core 0.1.12 y sharedlib 0.12.75 — ✅ (publicados el 14-dic)
+- [x] F1.1 `ia-grabada` en ai-core e interceptor en sharedlib, con tests (evidencia: `packages/ai-core/src/ia-grabada.ts`).
+
+### F2 · Consultor — ✅ (LOCAL 14-dic)
+- [x] F2.1 Registro en `instrumentation`, `vertex-stream`, `createPdfCache` y la cabecera de playwright.
+
+### F3 · Web — ⏸
+- [ ] F3.1 Recepción anónima y creador.
+
+### F4 · Platform `/internal/{ocr,tts,transcribe}` — ⏸
+- [ ] F4.1 Sin la señal, no corren para los e2e; voz-humo de notaría igual.
+
+### F5 · Redactor pasa a ai-core — ⏸ (sesión Redactor)
+- [ ] F5.1 Subir ai-core a ≥ 0.1.12 y retirar la implementación propia.
+
+### F6 · TEST — ✅ para consultor (14-dic)
+- [x] F6.1 `IA_GRABADA_GCS` en stg y e2e en tandas medidas con Rendimiento.
+- [ ] F6.2 Resto de apps, según F3–F5.
+
+---
 
 ## 1. Regla (la misma que en Redactor)
 
@@ -30,7 +69,7 @@ La clave es el sha256 de (modelo, cuerpo), quitando antes lo que cambia entre pa
 - **Lecciones de Redactor**: nada de `AsyncLocalStorage.enterWith` dentro de funciones async. El contexto se lee de la
   petición en curso y se propaga por cabecera en las llamadas a sí misma.
 
-## 3. Fases
+## 3. Detalle de las fases
 
 | Fase | Qué | Estado |
 |---|---|---|

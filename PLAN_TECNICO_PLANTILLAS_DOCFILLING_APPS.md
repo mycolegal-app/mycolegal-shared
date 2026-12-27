@@ -10,6 +10,35 @@
 > un **editor común** que la notaría usa desde cada app, sobre la tabla `document_templates` que ya comparten.
 >
 > Cuando llegue al 100 % → mover a `completed/`.
+>
+> **Estado (verificado contra el código local el 22-dic-2026):** F0, F1 y F3–F7 ✅; F2 ❌ (descartada el 3-dic). F8
+> ⬜. **Las casillas `[ ]` de F1–F7 en el §4 son históricas**: la fase se cerró con el diseño cambiado o por decisión
+> de Carles.
+> F8 es el mismo trabajo que la F3 de `mycolegal-redactor/PLAN_TECNICO_REDACTOR.md` («Editor para las notarías»),
+> donde están las tareas. El ajuste por org de párrafos existe (`redactor/src/lib/catalogo/parrafos.ts`), pero no hay
+> escritura de esquemas de organización (no existe `src/app/api/libreria/esquema`).
+> **Propuesta:** mover este plan a `completed/` y seguir el editor solo en el plan de Redactor. Necesita el OK de
+> Carles.
+> **Repos:** shared, legifirma, polizas, platform, redactor · **Sesión responsable:** Redactor (F8) · **Siguiente
+> acción:** decidir el cierre.
+> **Leyenda:** ✅ hecho y verificado · 🟡 hecho en código, despliegue sin confirmar · ⏳ en curso · ⬜ pendiente ·
+> ⏸ aparcado · ❌ descartado. `[x]` = hecho; `(evidencia: …)` = dónde se comprobó.
+
+## Fases y tareas
+
+El detalle y las casillas históricas están en el §4.
+
+### F0 · Medir — ✅
+### F1 · `sharedlib` — ✅
+### F2 · Redactor sobre las piezas subidas — ❌ (Carles, 3-dic)
+### F3 · Esquema compartido — ✅ (con otro diseño: tabla `documento_membrete`)
+### F4 · Modo DocFilling del editor en `ui` — ✅ (con lo hecho; mover `docfilling-lang` a `ui` ❌)
+### F5 · LegiFirma — ✅ (PROD 27-nov)
+### F6 · Pólizas — ✅ (PROD 27-nov)
+### F7 · Pruebas y despliegue — ✅
+### F8 · Editor de párrafos y esquemas en Redactor — ⬜ (tareas en `PLAN_TECNICO_REDACTOR.md`, F3)
+- [ ] F8.1 Decisiones de alcance con Carles: capa propia, quién edita e historial.
+- [ ] F8.2 Ejecutar la F3 del plan de Redactor.
 
 ---
 
@@ -205,7 +234,7 @@ El objetivo: que la notaría escriba sus datos una vez y le sirvan en las tres a
 
 ---
 
-## 4. Fases
+## 4. Detalle de las fases
 
 ### F0 · Medir · *sin código* ✅
 - [x] D1, D3, D6 y D9 decididas (16-nov).
