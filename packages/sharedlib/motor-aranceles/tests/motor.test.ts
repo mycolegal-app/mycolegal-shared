@@ -20,6 +20,7 @@ import {
   euros,
   plazoPoliza,
   type ConceptoMinuta,
+  hechosDeLaFila,
   type Politica,
   type Hechos,
 } from '../index';
@@ -902,5 +903,30 @@ describe('respuesta de Javier al Manual (27-dic-2026)', () => {
     // Sin financiación en el documento, ningún aviso.
     const solo = del('0501', { bases: { precio: 100000 }, foliosMatriz: 20 });
     expect(calcularMinuta(CAT, { fecha: F, conceptos: solo.conceptos }).avisos.some((a) => a.includes('subrogación'))).toBe(false);
+  });
+  // 0.12.88: el acto de financiación pregunta sus folios (llegan en `cantidades`) y la minuta los descuenta de la compraventa.
+  const dosActos = (imputados: number | null, folios = 20) => {
+    const c = structuredClone(CAT);
+    const nov = c.actos.find((f) => f.id === 'NOVACION_L2_1994')!;
+    nov.financiacion = true;
+    expect(hechosDeLaFila(c, nov).map((d) => d.nombre)).toContain('foliosImputadosFinanciacion');
+    expect(hechosDeLaFila(c, c.actos.find((f) => f.id === 'COMPRAVENTA')!).map((d) => d.nombre)).not.toContain('foliosImputadosFinanciacion');
+    const cv = conceptosDelActo(c, { codigo: '0501', hechos: { bases: { precio: 100000 }, foliosMatriz: folios }, fecha: F, grupo: 'doc1' });
+    const n = conceptosDelActo(c, { codigo: '1204', hechos: { bases: { capital: 100000 }, cantidades: imputados == null ? {} : { foliosImputadosFinanciacion: imputados } }, fecha: F, grupo: 'doc1' });
+    return calcularMinuta(c, { fecha: F, conceptos: [...cv.conceptos, ...n.conceptos] });
+  };
+  it('folios en dos actos: la novación imputa 12 y la compraventa cobra sólo sus 8', () => {
+    const m = dosActos(12);
+    const l7 = m.lineas.filter((l) => l.apartado === '7');
+    expect(l7.map((l) => l.importe).sort((a, b) => a - b)).toEqual([0, 24.040488]);
+    expect(m.avisos.some((a) => a.includes('subrogación o novación'))).toBe(false);
+  });
+  it('folios en dos actos: 52 imputados de 60 devengan 4 caras; sin imputar, como antes y con aviso', () => {
+    const m = dosActos(52, 60);
+    expect(m.lineas.find((l) => l.apartado === '7' && l.concepto.includes('imputados a la financiación ('))!.importe).toBe(12.020244);
+    expect(m.lineas.find((l) => l.apartado === '7' && l.concepto.includes('sin los 52'))!.importe).toBe(24.040488);
+    const sin = dosActos(null);
+    expect(sin.lineas.find((l) => l.apartado === '7')!.importe).toBe(96.161952);
+    expect(sin.avisos.some((a) => a.includes('subrogación o novación'))).toBe(true);
   });
 });

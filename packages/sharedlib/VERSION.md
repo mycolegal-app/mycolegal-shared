@@ -1,5 +1,15 @@
 # mycolegal-sharedlib — Changelog
 
+## 0.12.88 — motor de aranceles: los folios imputados a la financiación los pregunta el acto de financiación (2026-12-27)
+
+- En 0.12.87 `foliosImputadosFinanciacion` sólo se leía arriba en los hechos del acto con `foliosMatriz` y ninguna app
+  lo preguntaba ni lo mandaba. Ahora `hechosDeLaFila` lo añade a toda fila con `financiacion: true` (subrogación,
+  novación): se declara como hecho NUMERO con pregunta y llega en `cantidades`, sin cambios en las apps.
+- El acto de financiación da su línea del 7 con `foliosImputados` y la franquicia de la Ley 8/2012; `calcularMinuta`
+  (`imputarFoliosFinanciacion`) los descuenta de la línea del 7 del acto que lleva los folios de la matriz en el mismo
+  documento (`folios7`) y recuenta sus caras desde su franquicia. La forma de 0.12.87 (hecho arriba, mismo acto) sigue.
+- Sin catálogos que lo usen, las minutas no cambian: 761 minutas del catálogo 1.3.67 iguales a 0.12.86. Tests 88/88.
+
 ## 0.12.87 — motor de aranceles: copia en papel aparte en CIRCE y folios imputados a la financiación (2026-12-27)
 
 - `Especial.copiasPapelAparte`: con un especial «por todos los conceptos» (SL telemática), las copias autorizadas en

@@ -49,6 +49,10 @@ export interface ConceptoMinuta {
   foliosAnadidos?: number | null;
   /** Línea del número 7 con los folios imputados a la financiación de la misma matriz (`Hechos.foliosImputadosFinanciacion`). */
   imputadoFinanciacion?: boolean | null;
+  /** En esa línea, cuando la da el acto de financiación: los folios imputados (los descuenta del 7 del otro acto). */
+  foliosImputados?: number | null;
+  /** Línea del número 7 del acto que lleva los folios de la matriz: lo necesario para recontar sus caras. */
+  folios7?: { total: number; franquicia: number; enBlanco: number } | null;
   /** Sin la rebaja de la versión aunque el apartado la lleve (conmutador de la notaría). */
   sinRebaja?: boolean | null;
   /** Origen, para la traza. */
@@ -572,6 +576,29 @@ function costesDeLaMinuta(cat: CatalogoArancel, encargo: EncargoMinuta, avisos: 
 }
 
 /**
+ * Folios que un acto de financiación del documento se imputa (`foliosImputados`, de su línea del 7): se descuentan del
+ * número 7 del acto que lleva los folios de la matriz (`folios7`), que cobra sólo los suyos desde su franquicia.
+ */
+export function imputarFoliosFinanciacion(conceptos: ConceptoMinuta[], avisos: string[]): ConceptoMinuta[] {
+  const porGrupo = new Map<string | undefined, number>();
+  for (const c of conceptos) if (c.imputadoFinanciacion && c.foliosImputados) porGrupo.set(c.grupo, (porGrupo.get(c.grupo) ?? 0) + c.foliosImputados);
+  if (!porGrupo.size) return conceptos;
+  const hecho = new Set<string | undefined>();
+  const salida = conceptos.map((c) => {
+    const n = porGrupo.get(c.grupo);
+    if (!n || c.apartado !== '7' || !c.folios7 || c.imputadoFinanciacion || hecho.has(c.grupo)) return c;
+    hecho.add(c.grupo);
+    const { total, franquicia, enBlanco } = c.folios7;
+    if (n > total) avisos.push(`Folios de matriz: los imputados a la financiación (${n}) pasan de los de la matriz (${total}); la compraventa queda sin folios propios.`);
+    const propios = Math.max(0, total - n);
+    const caras = Math.max(0, (Math.ceil(propios) - franquicia) * 2 - enBlanco);
+    return { ...c, unidades: caras, concepto: `${c.concepto} (sin los ${n} folios imputados a la financiación)` };
+  });
+  for (const g of porGrupo.keys()) if (!hecho.has(g)) avisos.push('Folios de matriz: se han imputado folios a la financiación, pero ningún acto del documento lleva los folios de la matriz; no se han descontado.');
+  return salida;
+}
+
+/**
  * Compraventa con subrogación o novación en la MISMA matriz sin decir qué folios son de la financiación: el número 7 se
  * cobra como hasta ahora (todos los folios desde el 5.º) y se avisa con la doctrina (Javier, 27-dic-2026).
  */
@@ -591,8 +618,9 @@ export function avisosFoliosFinanciacion(cat: CatalogoArancel, conceptos: Concep
 /** Calcula la minuta. No lanza: lo que no puede calcular lo dice en `avisos` y deja `completa: false`. */
 export function calcularMinuta(cat: CatalogoArancel, encargo: EncargoMinuta): Minuta {
   const avisos: string[] = [];
-  avisos.push(...avisosFoliosFinanciacion(cat, encargo.conceptos));
-  let internas = encargo.conceptos.map((c) => calcularConcepto(cat, encargo.fecha, c, avisos));
+  const conceptos = imputarFoliosFinanciacion(encargo.conceptos, avisos);
+  avisos.push(...avisosFoliosFinanciacion(cat, conceptos));
+  let internas = conceptos.map((c) => calcularConcepto(cat, encargo.fecha, c, avisos));
   internas = aplicarEspeciales(cat, encargo, internas, avisos);
   if (encargo.desistimiento) aplicarDesistimiento(encargo.desistimiento, internas, avisos);
 

@@ -377,10 +377,38 @@ export function conceptosDelActo(
     } else {
       const caras = Math.max(0, (Math.ceil(total) - franquicia) * 2 - (h.carasEnBlanco ?? 0));
       const mas = foliosAnadidos ? ` (con ${foliosAnadidos} folio${foliosAnadidos > 1 ? 's' : ''} añadido${foliosAnadidos > 1 ? 's' : ''} por el acto)` : '';
-      conceptos.push({ ...comun, apartado: '7', concepto: `Folios de matriz (desde el ${franquicia + 1}.º, por cara escrita)${mas}`, unidades: caras, ...anadidos });
+      conceptos.push({
+        ...comun,
+        apartado: '7',
+        concepto: `Folios de matriz (desde el ${franquicia + 1}.º, por cara escrita)${mas}`,
+        unidades: caras,
+        // Para que `calcularMinuta` descuente los folios que otro acto del documento imputa a la financiación.
+        folios7: { total, franquicia, enBlanco: h.carasEnBlanco ?? 0 },
+        ...anadidos,
+      });
     }
   } else if (foliosAnadidos) {
     avisos.push(`${fila.id}: el acto añade ${foliosAnadidos} folio(s) a la matriz, pero faltan los folios de la matriz; no se han sumado.`);
+  }
+  // El acto de financiación (subrogación, novación) que va en la matriz de otro acto: los folios que se le imputan
+  // los pregunta su fila (`hechosDeLaFila`) y llegan en `cantidades`. Su línea del 7 con la franquicia de la Ley 8/2012;
+  // `calcularMinuta` los descuenta del 7 del acto que lleva los folios de la matriz (mismo `grupo`).
+  if (fila.financiacion && h.foliosMatriz == null) {
+    const n = Math.max(0, h.foliosImputadosFinanciacion ?? h.cantidades?.[HECHO_FOLIOS_FINANCIACION] ?? h.bases?.[HECHO_FOLIOS_FINANCIACION] ?? 0);
+    if (n > 0) {
+      const gratis = folios?.financiacionGratisHasta === undefined ? 50 : folios.financiacionGratisHasta;
+      const carasF = gratis === null ? Math.ceil(n) * 2 : Math.max(0, (Math.ceil(n) - gratis) * 2);
+      conceptos.push({
+        ...comun,
+        apartado: '7',
+        concepto: `Folios de matriz imputados a la financiación (${n}${gratis ? `; sin derechos hasta el ${gratis}.º` : ''})`,
+        unidades: carasF,
+        imputadoFinanciacion: true,
+        foliosImputados: n,
+        ...(carasF ? {} : { noCobrar: true }),
+        fundamento: 'Ley 8/2012: los folios de la subrogación o novación no devengan el número 7 hasta el 50.º; la compraventa sólo por los suyos, desde el 5.º',
+      });
+    }
   }
   if (h.carasElectronicas) {
     conceptos.push({ ...comun, apartado: '7', concepto: 'Caras del protocolo electrónico', unidades: h.carasElectronicas, variante: 'electronico' });
@@ -521,6 +549,9 @@ export function aplicarConmutadoresDeAmbito(
 }
 
 /** Los hechos que pide una fila (bases, veces, listas y los de sus condiciones), para preguntarlos. */
+/** Hecho que pregunta el acto de financiación (`FilaActo.financiacion`): folios de la matriz que son suyos. */
+export const HECHO_FOLIOS_FINANCIACION = 'foliosImputadosFinanciacion';
+
 export function hechosDeLaFila(cat: CatalogoArancel, fila: FilaActo): DefHecho[] {
   const nombres = new Set<string>();
   const deCond = (c: Condicion | null | undefined): void => {
@@ -538,6 +569,8 @@ export function hechosDeLaFila(cat: CatalogoArancel, fila: FilaActo): DefHecho[]
     deCond(c.si);
   }
   for (const r of fila.reglas ?? []) deCond(r.si);
+  // El acto de financiación pregunta cuántos folios de la matriz son suyos (Ley 8/2012).
+  if (fila.financiacion) nombres.add(HECHO_FOLIOS_FINANCIACION);
   const defs = new Map((cat.hechos ?? []).map((d) => [d.nombre, d]));
   return [...nombres].map((n) => defs.get(n) ?? { nombre: n, tipo: 'IMPORTE' as const, descripcion: n });
 }
